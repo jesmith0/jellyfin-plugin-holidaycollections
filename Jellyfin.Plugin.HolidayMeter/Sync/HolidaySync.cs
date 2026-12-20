@@ -58,7 +58,7 @@ public sealed class HolidaySync : IDisposable
         try
         {
             var config = plugin.Configuration;
-            var ledgerPath = Path.Combine(plugin.DataFolderPath, "ledger.json");
+            var ledgerPath = Path.Join(plugin.DataFolderPath, "ledger.json");
 
             var holidays = (await _api.GetHolidaysAsync(config.SiteUrl, cancellationToken).ConfigureAwait(false))
                 .Where(h => !h.Generic)
@@ -182,12 +182,9 @@ public sealed class HolidaySync : IDisposable
 
         // Movies that left the library take their records with them. One that is only missing from this run's query
         // keeps its record, so its tags can still be removed later.
-        foreach (var id in ledger.Tags.Keys.Where(id => !seen.Contains(id)).ToList())
+        foreach (var id in ledger.Tags.Keys.Where(id => !seen.Contains(id) && _libraryManager.GetItemById(id) is null).ToList())
         {
-            if (_libraryManager.GetItemById(id) is null)
-            {
-                ledger.Tags.Remove(id);
-            }
+            ledger.Tags.Remove(id);
         }
 
         return changed;

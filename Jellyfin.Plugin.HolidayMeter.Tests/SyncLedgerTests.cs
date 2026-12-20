@@ -10,9 +10,9 @@ namespace Jellyfin.Plugin.HolidayMeter.Tests;
 
 public sealed class SyncLedgerTests : IDisposable
 {
-    private readonly string _dir = Path.Combine(Path.GetTempPath(), "hm-ledger-" + Guid.NewGuid().ToString("N"));
+    private readonly string _dir = Path.Join(Path.GetTempPath(), "hm-ledger-" + Guid.NewGuid().ToString("N"));
 
-    private string LedgerPath => Path.Combine(_dir, "ledger.json");
+    private string LedgerPath => Path.Join(_dir, "ledger.json");
 
     [Fact]
     public async Task SavesAndLoads()
