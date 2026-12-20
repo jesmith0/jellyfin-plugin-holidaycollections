@@ -9,6 +9,7 @@ public sealed class HolidayMovie
 {
     /// <summary>Gets the movie's TMDb id.</summary>
     [JsonPropertyName("tmdb_id")]
+    [JsonRequired]
     public long TmdbId { get; init; }
 
     /// <summary>Gets how many voters say it is a movie for the holiday.</summary>

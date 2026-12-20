@@ -79,7 +79,11 @@ public sealed class HolidaySync : IDisposable
                         qualified[key] = forMovie = [];
                     }
 
-                    forMovie.Add(holiday);
+                    // A list can repeat a movie, and the movie should still get its tag once
+                    if (!forMovie.Contains(holiday))
+                    {
+                        forMovie.Add(holiday);
+                    }
                 }
 
                 progress.Report(5 + (45.0 * (i + 1) / holidays.Count));
@@ -89,13 +93,13 @@ public sealed class HolidaySync : IDisposable
             {
                 IncludeItemTypes = [BaseItemKind.Movie],
                 Recursive = true,
+                // Movies without a TMDb id are included so ones that lost theirs have the plugin's tags removed
                 IsVirtualItem = false,
-                HasTmdbId = true,
             });
             List<HolidayInfo> QualifiedFor(BaseItem movie) =>
                 movie.GetProviderId(MetadataProvider.Tmdb) is string id && qualified.TryGetValue(id, out var forMovie) ? forMovie : [];
 
-            var ledger = await SyncLedger.LoadAsync(ledgerPath, cancellationToken).ConfigureAwait(false);
+            var ledger = await SyncLedger.LoadAsync(ledgerPath, _logger, cancellationToken).ConfigureAwait(false);
             int tagged, collected;
             try
             {
@@ -111,8 +115,8 @@ public sealed class HolidaySync : IDisposable
             }
             finally
             {
-                // Saved even when the run is cancelled or fails partway, since the ledger is updated before each change:
-                // otherwise tags already added would look like someone else's on the next run and never be removed
+                // Saved even when the run is cancelled or fails partway: tags already added must stay recorded as the
+                // plugin's, or the next run would take them for someone else's and never remove them
                 await ledger.SaveAsync(ledgerPath, CancellationToken.None).ConfigureAwait(false);
             }
 
@@ -154,7 +158,7 @@ public sealed class HolidaySync : IDisposable
                 continue;
             }
 
-            var wanted = config.EnableTags ? qualifiedFor(movie).Select(HolidayRules.TagFor).ToList() : [];
+            var wanted = config.EnableTags ? qualifiedFor(movie).Select(HolidayRules.TagFor).Distinct(StringComparer.Ordinal).ToList() : [];
             var tags = movie.Tags.ToList();
             var toRemove = owned.Where(t => !wanted.Contains(t, StringComparer.Ordinal)).ToList();
             // A tag already there that the plugin didn't add belongs to someone else, so it isn't recorded as ours
@@ -163,30 +167,42 @@ public sealed class HolidaySync : IDisposable
             tags.RemoveAll(t => toRemove.Contains(t, StringComparer.Ordinal));
             tags.AddRange(toAdd);
             var nowOwned = owned.Where(t => wanted.Contains(t, StringComparer.Ordinal)).Concat(toAdd).Distinct(StringComparer.Ordinal).ToList();
-            if (nowOwned.Count > 0)
-            {
-                ledger.Tags[movie.Id] = nowOwned;
-            }
-            else
-            {
-                ledger.Tags.Remove(movie.Id);
-            }
-
             if (toAdd.Count > 0 || toRemove.Count > 0)
             {
+                // Tags about to be added are recorded first and tags about to be removed stay recorded until the write
+                // succeeds, so a failed or cancelled write never leaves a plugin tag that the plugin no longer owns
+                SetOwned(ledger, movie.Id, owned.Concat(toAdd).Distinct(StringComparer.Ordinal).ToList());
                 movie.Tags = [.. tags];
                 await movie.UpdateToRepositoryAsync(ItemUpdateType.MetadataEdit, cancellationToken).ConfigureAwait(false);
                 changed++;
             }
+
+            SetOwned(ledger, movie.Id, nowOwned);
         }
 
-        // Movies that left the library take their records with them
+        // Movies that left the library take their records with them. One that is only missing from this run's query
+        // keeps its record, so its tags can still be removed later.
         foreach (var id in ledger.Tags.Keys.Where(id => !seen.Contains(id)).ToList())
         {
-            ledger.Tags.Remove(id);
+            if (_libraryManager.GetItemById(id) is null)
+            {
+                ledger.Tags.Remove(id);
+            }
         }
 
         return changed;
+    }
+
+    private static void SetOwned(SyncLedger ledger, Guid movieId, List<string> owned)
+    {
+        if (owned.Count > 0)
+        {
+            ledger.Tags[movieId] = owned;
+        }
+        else
+        {
+            ledger.Tags.Remove(movieId);
+        }
     }
 
     private async Task<int> UpdateCollectionAsync(

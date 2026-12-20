@@ -9,14 +9,17 @@ public sealed class HolidayInfo
 {
     /// <summary>Gets the holiday's key, such as "christmas".</summary>
     [JsonPropertyName("value")]
+    [JsonRequired]
     public string Value { get; init; } = string.Empty;
 
     /// <summary>Gets the holiday's URL segment.</summary>
     [JsonPropertyName("slug")]
+    [JsonRequired]
     public string Slug { get; init; } = string.Empty;
 
     /// <summary>Gets the holiday's display name, such as "Christmas".</summary>
     [JsonPropertyName("label")]
+    [JsonRequired]
     public string Label { get; init; } = string.Empty;
 
     /// <summary>Gets a value indicating whether this is the catch-all "holiday", which has votes but no scores.</summary>

@@ -10,6 +10,7 @@ public sealed class HolidayMoviesResponse
 {
     /// <summary>Gets the movies on this page of the list.</summary>
     [JsonPropertyName("movies")]
+    [JsonRequired]
     public IReadOnlyList<HolidayMovie> Movies { get; init; } = [];
 
     /// <summary>Gets the next page's URL, or null on the last page.</summary>

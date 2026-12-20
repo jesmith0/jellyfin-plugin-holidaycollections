@@ -4,6 +4,7 @@ using System.IO;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
+using Microsoft.Extensions.Logging;
 
 namespace Jellyfin.Plugin.HolidayMeter.Sync;
 
@@ -21,18 +22,33 @@ internal sealed class SyncLedger
     /// <summary>Gets or sets the id of the "In season" collection the plugin made, if any.</summary>
     public Guid? CollectionId { get; set; }
 
-    public static async Task<SyncLedger> LoadAsync(string path, CancellationToken cancellationToken)
+    public static async Task<SyncLedger> LoadAsync(string path, ILogger logger, CancellationToken cancellationToken)
     {
         if (!File.Exists(path))
         {
             return new SyncLedger();
         }
 
-        var stream = File.OpenRead(path);
-        await using (stream.ConfigureAwait(false))
+        try
         {
-            return await JsonSerializer.DeserializeAsync<SyncLedger>(stream, _jsonOptions, cancellationToken).ConfigureAwait(false)
-                ?? new SyncLedger();
+            var stream = File.OpenRead(path);
+            await using (stream.ConfigureAwait(false))
+            {
+                return await JsonSerializer.DeserializeAsync<SyncLedger>(stream, _jsonOptions, cancellationToken).ConfigureAwait(false)
+                    ?? throw new JsonException("The ledger is empty");
+            }
+        }
+        catch (JsonException ex)
+        {
+            // Failing every run until someone deletes the file is worse than starting over. A fresh ledger owns
+            // nothing, so the plugin removes nothing: tags it added before stay, as if someone had typed them.
+            var aside = $"{path}.damaged-{DateTime.UtcNow:yyyyMMddHHmmss}";
+            File.Move(path, aside, overwrite: true);
+            logger.LogWarning(
+                ex,
+                "Holiday Meter's record of the tags it added was damaged, so it was moved to {Aside} and a new one started. Tags it added before won't be removed automatically.",
+                aside);
+            return new SyncLedger();
         }
     }
 

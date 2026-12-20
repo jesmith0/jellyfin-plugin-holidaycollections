@@ -10,5 +10,6 @@ public sealed class HolidaysResponse
 {
     /// <summary>Gets the site's holidays.</summary>
     [JsonPropertyName("holidays")]
+    [JsonRequired]
     public IReadOnlyList<HolidayInfo> Holidays { get; init; } = [];
 }
