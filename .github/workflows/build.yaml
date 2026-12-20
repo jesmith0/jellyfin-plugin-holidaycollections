@@ -16,3 +16,7 @@ on:
 jobs:
   call:
     uses: jellyfin/jellyfin-meta-plugins/.github/workflows/build.yaml@master
+    # Jellyfin 10.11 plugins target .NET 9; the shared workflow defaults to .NET 10
+    with:
+      dotnet-version: "9.0.x"
+      dotnet-target: "net9.0"
