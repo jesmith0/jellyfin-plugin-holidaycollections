@@ -28,6 +28,9 @@ public class HolidayRulesTests
     [InlineData(70, "mixed", true)]
     [InlineData(69, "votes", false)]
     [InlineData(95, "guess", false)] // an AI estimate alone never counts
+    [InlineData(95, null, false)] // a source left out is treated as an estimate
+    [InlineData(95, "ai", false)] // so is one the plugin doesn't know yet
+    [InlineData(95, "Votes", false)]
     [InlineData(null, null, false)]
     public void WithFewVotesTheScoreDecides(int? score, string? source, bool expected)
     {
@@ -60,5 +63,17 @@ public class HolidayRulesTests
         var hanukkah = new HolidayInfo { Label = "Hanukkah" };
         Assert.Equal("Christmas movie", HolidayRules.TagFor(christmas));
         Assert.Equal("In season: Christmas & Hanukkah", HolidayRules.CollectionName([christmas, hanukkah]));
+    }
+
+    [Theory]
+    [InlineData("In season: Christmas", true)]
+    [InlineData("In season: Christmas & Hanukkah", true)]
+    [InlineData("In season: ", false)]
+    [InlineData("in season: Christmas", false)]
+    [InlineData("Christmas favourites", false)]
+    [InlineData(null, false)]
+    public void RecognisesSeasonCollectionNames(string? name, bool expected)
+    {
+        Assert.Equal(expected, HolidayRules.IsSeasonCollectionName(name));
     }
 }

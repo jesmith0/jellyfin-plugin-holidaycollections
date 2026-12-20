@@ -193,6 +193,27 @@ public sealed class HolidaySync : IDisposable
         return changed;
     }
 
+    /// <summary>
+    /// Finds a seasonal collection the plugin made but lost track of, as when its record was damaged, so the plugin
+    /// takes it over instead of making a second one and leaving the first behind for good.
+    /// </summary>
+    private BoxSet? FindSeasonCollection()
+    {
+        var found = _libraryManager.GetItemList(new InternalItemsQuery
+            {
+                IncludeItemTypes = [BaseItemKind.BoxSet],
+                Recursive = true,
+            })
+            .OfType<BoxSet>()
+            .FirstOrDefault(c => HolidayRules.IsSeasonCollectionName(c.Name));
+        if (found is not null)
+        {
+            _logger.LogInformation("Holiday Meter took over the collection {Name}, which it had lost track of", found.Name);
+        }
+
+        return found;
+    }
+
     private static void SetOwned(SyncLedger ledger, Guid movieId, List<string> owned)
     {
         if (owned.Count > 0)
@@ -217,7 +238,8 @@ public sealed class HolidaySync : IDisposable
         var wanted = config.EnableSeasonCollection
             ? movies.Where(m => qualifiedFor(m).Any(h => seasonValues.Contains(h.Value))).Select(m => m.Id).ToHashSet()
             : [];
-        var existing = ledger.CollectionId is Guid id ? _libraryManager.GetItemById(id) as BoxSet : null;
+        var existing = (ledger.CollectionId is Guid id ? _libraryManager.GetItemById(id) as BoxSet : null) ?? FindSeasonCollection();
+        ledger.CollectionId = existing?.Id;
 
         // Out of season, the collection goes away rather than sitting empty for months
         if (wanted.Count == 0)

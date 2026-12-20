@@ -13,6 +13,15 @@ namespace Jellyfin.Plugin.HolidayMeter.Sync;
 public static class HolidayRules
 {
     /// <summary>
+    /// The start of every name the seasonal collection takes.
+    /// </summary>
+    public const string CollectionPrefix = "In season: ";
+
+    // Score sources that include people's answers. Anything else, including a source the plugin doesn't know yet, is
+    // treated as an AI estimate.
+    private static readonly string[] _answeredSources = ["votes", "mixed"];
+
+    /// <summary>
     /// Whether a movie counts as a movie for the holiday. Enough verdict votes decide it either way. Otherwise a high
     /// score counts, but only when people answered its questions: an AI guess alone never does.
     /// </summary>
@@ -29,7 +38,7 @@ public static class HolidayRules
 
         return movie.Score is int score
             && score >= config.MinScore
-            && !string.Equals(movie.ScoreSource, "guess", StringComparison.Ordinal);
+            && _answeredSources.Contains(movie.ScoreSource, StringComparer.Ordinal);
     }
 
     /// <summary>
@@ -64,5 +73,13 @@ public static class HolidayRules
     /// <param name="holidays">The holidays in season, soonest first.</param>
     /// <returns>The name.</returns>
     public static string CollectionName(IEnumerable<HolidayInfo> holidays) =>
-        "In season: " + string.Join(" & ", holidays.Select(h => h.Label));
+        CollectionPrefix + string.Join(" & ", holidays.Select(h => h.Label));
+
+    /// <summary>
+    /// Whether a collection's name is one the seasonal collection takes, such as "In season: Halloween".
+    /// </summary>
+    /// <param name="name">The collection's name.</param>
+    /// <returns>True when it is.</returns>
+    public static bool IsSeasonCollectionName(string? name) =>
+        name is not null && name.StartsWith(CollectionPrefix, StringComparison.Ordinal) && name.Length > CollectionPrefix.Length;
 }
