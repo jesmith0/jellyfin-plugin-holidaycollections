@@ -1,0 +1,52 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Text.Json;
+using System.Threading;
+using System.Threading.Tasks;
+
+namespace Jellyfin.Plugin.HolidayMeter.Sync;
+
+/// <summary>
+/// What the plugin itself added, so it only ever removes its own changes: a tag someone typed by hand, or a collection
+/// they made, is never touched.
+/// </summary>
+internal sealed class SyncLedger
+{
+    private static readonly JsonSerializerOptions _jsonOptions = new() { WriteIndented = true };
+
+    /// <summary>Gets or sets the tags the plugin added, by movie id.</summary>
+    public Dictionary<Guid, List<string>> Tags { get; set; } = [];
+
+    /// <summary>Gets or sets the id of the "In season" collection the plugin made, if any.</summary>
+    public Guid? CollectionId { get; set; }
+
+    public static async Task<SyncLedger> LoadAsync(string path, CancellationToken cancellationToken)
+    {
+        if (!File.Exists(path))
+        {
+            return new SyncLedger();
+        }
+
+        var stream = File.OpenRead(path);
+        await using (stream.ConfigureAwait(false))
+        {
+            return await JsonSerializer.DeserializeAsync<SyncLedger>(stream, _jsonOptions, cancellationToken).ConfigureAwait(false)
+                ?? new SyncLedger();
+        }
+    }
+
+    public async Task SaveAsync(string path, CancellationToken cancellationToken)
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        // Written beside the old file first, so a crash mid-write can't lose the record of what to clean up
+        var temp = path + ".tmp";
+        var stream = File.Create(temp);
+        await using (stream.ConfigureAwait(false))
+        {
+            await JsonSerializer.SerializeAsync(stream, this, _jsonOptions, cancellationToken).ConfigureAwait(false);
+        }
+
+        File.Move(temp, path, overwrite: true);
+    }
+}

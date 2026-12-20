@@ -1,0 +1,68 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Linq;
+using Jellyfin.Plugin.HolidayMeter.Api;
+using Jellyfin.Plugin.HolidayMeter.Configuration;
+
+namespace Jellyfin.Plugin.HolidayMeter.Sync;
+
+/// <summary>
+/// Decides which movies count for a holiday and which holidays are in season.
+/// </summary>
+public static class HolidayRules
+{
+    /// <summary>
+    /// Whether a movie counts as a movie for the holiday. Enough verdict votes decide it either way. Otherwise a high
+    /// score counts, but only when people answered its questions: an AI guess alone never does.
+    /// </summary>
+    /// <param name="movie">The movie's entry in the holiday's list.</param>
+    /// <param name="config">The plugin's settings.</param>
+    /// <returns>True when the movie counts.</returns>
+    public static bool Qualifies(HolidayMovie movie, PluginConfiguration config)
+    {
+        var votes = movie.Agree + movie.Disagree;
+        if (votes >= config.MinVotes && votes > 0)
+        {
+            return movie.Agree * 100 >= config.MinAgreePercent * votes;
+        }
+
+        return movie.Score is int score
+            && score >= config.MinScore
+            && !string.Equals(movie.ScoreSource, "guess", StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// Whether the holiday falls within the next <paramref name="seasonDays"/> days, counting today.
+    /// </summary>
+    /// <param name="holiday">The holiday.</param>
+    /// <param name="today">Today's date on the server.</param>
+    /// <param name="seasonDays">How many days before the holiday its season starts.</param>
+    /// <returns>True when the holiday is in season.</returns>
+    public static bool IsInSeason(HolidayInfo holiday, DateOnly today, int seasonDays)
+    {
+        if (holiday.Generic
+            || !DateOnly.TryParseExact(holiday.NextDate, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var next))
+        {
+            return false;
+        }
+
+        var daysAway = next.DayNumber - today.DayNumber;
+        return daysAway >= 0 && daysAway <= seasonDays;
+    }
+
+    /// <summary>
+    /// The tag for movies that count for a holiday, such as "Christmas movie".
+    /// </summary>
+    /// <param name="holiday">The holiday.</param>
+    /// <returns>The tag.</returns>
+    public static string TagFor(HolidayInfo holiday) => holiday.Label + " movie";
+
+    /// <summary>
+    /// The seasonal collection's name, such as "In season: Christmas &amp; Hanukkah".
+    /// </summary>
+    /// <param name="holidays">The holidays in season, soonest first.</param>
+    /// <returns>The name.</returns>
+    public static string CollectionName(IEnumerable<HolidayInfo> holidays) =>
+        "In season: " + string.Join(" & ", holidays.Select(h => h.Label));
+}
