@@ -29,4 +29,8 @@
     <EmbeddedResource Include="Configuration\configPage.html" />
   </ItemGroup>
 
+  <ItemGroup>
+    <InternalsVisibleTo Include="Jellyfin.Plugin.HolidayMeter.Tests" />
+  </ItemGroup>
+
 </Project>

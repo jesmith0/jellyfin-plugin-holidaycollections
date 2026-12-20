@@ -5,17 +5,55 @@
     <title>Holiday Meter</title>
 </head>
 <body>
-    <div id="HolidayMeterConfigPage" data-role="page" class="page type-interior pluginConfigurationPage" data-require="emby-input,emby-button">
+    <div id="HolidayMeterConfigPage" data-role="page" class="page type-interior pluginConfigurationPage" data-require="emby-input,emby-button,emby-checkbox">
         <div data-role="content">
             <div class="content-primary">
                 <form id="HolidayMeterConfigForm">
                     <div class="verticalSection">
                         <h2 class="sectionTitle">Holiday Meter</h2>
-                        <p>Holiday movie scores and seasonal collections from <a is="emby-linkbutton" class="button-link" href="https://isitaholidaymovie.com" target="_blank">Is It a Holiday Movie?</a> Syncing isn't built yet: this version only has its settings.</p>
+                        <p>Holiday movie scores and seasonal collections from <a is="emby-linkbutton" class="button-link" href="https://isitaholidaymovie.com" target="_blank">Is It a Holiday Movie?</a> Lists sync daily at 3 AM and after each library scan. To sync now, run <b>Sync holiday lists</b> under Scheduled Tasks.</p>
+                    </div>
+
+                    <h3 class="sectionTitle">Show results as</h3>
+                    <div class="checkboxContainer checkboxContainer-withDescription">
+                        <label class="emby-checkbox-label">
+                            <input id="EnableTags" type="checkbox" is="emby-checkbox" />
+                            <span>Tags</span>
+                        </label>
+                        <div class="fieldDescription checkboxFieldDescription">Tags such as "Christmas movie". Turning this off removes the tags Holiday Meter added, and never tags you added yourself.</div>
+                    </div>
+                    <div class="checkboxContainer checkboxContainer-withDescription">
+                        <label class="emby-checkbox-label">
+                            <input id="EnableSeasonCollection" type="checkbox" is="emby-checkbox" />
+                            <span>"In season" collection</span>
+                        </label>
+                        <div class="fieldDescription checkboxFieldDescription">One collection for the holidays coming up, such as "In season: Christmas". It goes away when nothing is in season.</div>
+                    </div>
+
+                    <h3 class="sectionTitle">Count a movie for a holiday when</h3>
+                    <div class="inputContainer">
+                        <label class="inputLabel inputLabelUnfocused" for="MinAgreePercent">Voters who agree (%)</label>
+                        <input id="MinAgreePercent" type="number" is="emby-input" min="1" max="100" />
                     </div>
                     <div class="inputContainer">
+                        <label class="inputLabel inputLabelUnfocused" for="MinVotes">Votes needed to decide</label>
+                        <input id="MinVotes" type="number" is="emby-input" min="1" />
+                        <div class="fieldDescription">With fewer votes, the holiday score decides instead.</div>
+                    </div>
+                    <div class="inputContainer">
+                        <label class="inputLabel inputLabelUnfocused" for="MinScore">Holiday score needed (0–100)</label>
+                        <input id="MinScore" type="number" is="emby-input" min="0" max="100" />
+                        <div class="fieldDescription">Only scores from people's answers count; a score that's only an AI estimate never does.</div>
+                    </div>
+                    <div class="inputContainer">
+                        <label class="inputLabel inputLabelUnfocused" for="SeasonDays">Days before a holiday its season starts</label>
+                        <input id="SeasonDays" type="number" is="emby-input" min="1" max="120" />
+                    </div>
+
+                    <h3 class="sectionTitle">Advanced</h3>
+                    <div class="inputContainer">
                         <label class="inputLabel inputLabelUnfocused" for="SiteUrl">Site</label>
-                        <input id="SiteUrl" name="SiteUrl" type="url" is="emby-input" />
+                        <input id="SiteUrl" type="url" is="emby-input" />
                         <div class="fieldDescription">Where holiday lists come from. Leave as https://isitaholidaymovie.com unless you're testing against a local copy.</div>
                     </div>
                     <div>
@@ -28,7 +66,9 @@
         </div>
         <script type="text/javascript">
             var HolidayMeterConfig = {
-                pluginUniqueId: '1ecb2223-5432-454c-8640-c2c9ef148281'
+                pluginUniqueId: '1ecb2223-5432-454c-8640-c2c9ef148281',
+                checkboxes: ['EnableTags', 'EnableSeasonCollection'],
+                numbers: ['MinAgreePercent', 'MinVotes', 'MinScore', 'SeasonDays']
             };
 
             document.querySelector('#HolidayMeterConfigPage')
@@ -36,6 +76,12 @@
                     Dashboard.showLoadingMsg();
                     ApiClient.getPluginConfiguration(HolidayMeterConfig.pluginUniqueId).then(function (config) {
                         document.querySelector('#SiteUrl').value = config.SiteUrl;
+                        HolidayMeterConfig.checkboxes.forEach(function (id) {
+                            document.querySelector('#' + id).checked = config[id];
+                        });
+                        HolidayMeterConfig.numbers.forEach(function (id) {
+                            document.querySelector('#' + id).value = config[id];
+                        });
                         Dashboard.hideLoadingMsg();
                     });
                 });
@@ -45,6 +91,13 @@
                     Dashboard.showLoadingMsg();
                     ApiClient.getPluginConfiguration(HolidayMeterConfig.pluginUniqueId).then(function (config) {
                         config.SiteUrl = document.querySelector('#SiteUrl').value.trim() || 'https://isitaholidaymovie.com';
+                        HolidayMeterConfig.checkboxes.forEach(function (id) {
+                            config[id] = document.querySelector('#' + id).checked;
+                        });
+                        HolidayMeterConfig.numbers.forEach(function (id) {
+                            var value = parseInt(document.querySelector('#' + id).value, 10);
+                            if (!isNaN(value)) config[id] = value;
+                        });
                         ApiClient.updatePluginConfiguration(HolidayMeterConfig.pluginUniqueId, config).then(function (result) {
                             Dashboard.processPluginConfigurationUpdateResult(result);
                         });

@@ -1,0 +1,289 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
+using Jellyfin.Data.Enums;
+using Jellyfin.Plugin.HolidayMeter.Api;
+using Jellyfin.Plugin.HolidayMeter.Configuration;
+using MediaBrowser.Controller.Collections;
+using MediaBrowser.Controller.Entities;
+using MediaBrowser.Controller.Entities.Movies;
+using MediaBrowser.Controller.Library;
+using MediaBrowser.Model.Entities;
+using Microsoft.Extensions.Logging;
+
+namespace Jellyfin.Plugin.HolidayMeter.Sync;
+
+/// <summary>
+/// Downloads each holiday's list and applies it to the library: tags such as "Christmas movie", and one "In season"
+/// collection that follows the calendar.
+/// </summary>
+public sealed class HolidaySync : IDisposable
+{
+    private readonly ILibraryManager _libraryManager;
+    private readonly ICollectionManager _collectionManager;
+    private readonly HolidayApiClient _api;
+    private readonly ILogger<HolidaySync> _logger;
+
+    // The daily task and the post-scan task can fire together
+    private readonly SemaphoreSlim _lock = new(1, 1);
+
+    /// <summary>
+    /// Initializes a new instance of the <see cref="HolidaySync"/> class.
+    /// </summary>
+    /// <param name="libraryManager">The library manager.</param>
+    /// <param name="collectionManager">The collection manager.</param>
+    /// <param name="api">The holiday list client.</param>
+    /// <param name="logger">The logger.</param>
+    public HolidaySync(ILibraryManager libraryManager, ICollectionManager collectionManager, HolidayApiClient api, ILogger<HolidaySync> logger)
+    {
+        _libraryManager = libraryManager;
+        _collectionManager = collectionManager;
+        _api = api;
+        _logger = logger;
+    }
+
+    /// <summary>
+    /// Downloads the lists and updates tags and the collection.
+    /// </summary>
+    /// <param name="progress">Progress, 0 to 100.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>A task that completes when the sync is done.</returns>
+    public async Task RunAsync(IProgress<double> progress, CancellationToken cancellationToken)
+    {
+        var plugin = Plugin.Instance ?? throw new InvalidOperationException("Holiday Meter isn't loaded");
+        await _lock.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            var config = plugin.Configuration;
+            var ledgerPath = Path.Join(plugin.DataFolderPath, "ledger.json");
+
+            var holidays = (await _api.GetHolidaysAsync(config.SiteUrl, cancellationToken).ConfigureAwait(false))
+                .Where(h => !h.Generic)
+                .ToList();
+            progress.Report(5);
+
+            // TMDb id to the holidays the movie counts for
+            var qualified = new Dictionary<string, List<HolidayInfo>>(StringComparer.Ordinal);
+            for (var i = 0; i < holidays.Count; i++)
+            {
+                var holiday = holidays[i];
+                var list = await _api.GetHolidayMoviesAsync(config.SiteUrl, holiday.Slug, cancellationToken).ConfigureAwait(false);
+                foreach (var movie in list.Where(m => HolidayRules.Qualifies(m, config)))
+                {
+                    var key = movie.TmdbId.ToString(System.Globalization.CultureInfo.InvariantCulture);
+                    if (!qualified.TryGetValue(key, out var forMovie))
+                    {
+                        qualified[key] = forMovie = [];
+                    }
+
+                    // A list can repeat a movie, and the movie should still get its tag once
+                    if (!forMovie.Contains(holiday))
+                    {
+                        forMovie.Add(holiday);
+                    }
+                }
+
+                progress.Report(5 + (45.0 * (i + 1) / holidays.Count));
+            }
+
+            var movies = _libraryManager.GetItemList(new InternalItemsQuery
+            {
+                IncludeItemTypes = [BaseItemKind.Movie],
+                Recursive = true,
+                // Movies without a TMDb id are included so ones that lost theirs have the plugin's tags removed
+                IsVirtualItem = false,
+            });
+            List<HolidayInfo> QualifiedFor(BaseItem movie) =>
+                movie.GetProviderId(MetadataProvider.Tmdb) is string id && qualified.TryGetValue(id, out var forMovie) ? forMovie : [];
+
+            var ledger = await SyncLedger.LoadAsync(ledgerPath, _logger, cancellationToken).ConfigureAwait(false);
+            int tagged, collected;
+            try
+            {
+                tagged = await UpdateTagsAsync(movies, QualifiedFor, ledger, config, cancellationToken).ConfigureAwait(false);
+                progress.Report(80);
+
+                var today = DateOnly.FromDateTime(DateTime.Now);
+                var inSeason = holidays
+                    .Where(h => HolidayRules.IsInSeason(h, today, config.SeasonDays))
+                    .OrderBy(h => h.NextDate, StringComparer.Ordinal)
+                    .ToList();
+                collected = await UpdateCollectionAsync(movies, QualifiedFor, inSeason, ledger, config, cancellationToken).ConfigureAwait(false);
+            }
+            finally
+            {
+                // Saved even when the run is cancelled or fails partway: tags already added must stay recorded as the
+                // plugin's, or the next run would take them for someone else's and never remove them
+                await ledger.SaveAsync(ledgerPath, CancellationToken.None).ConfigureAwait(false);
+            }
+
+            progress.Report(100);
+            _logger.LogInformation(
+                "Holiday Meter synced {Holidays} holiday lists: {Matched} of {Movies} movies count for a holiday, {Tagged} had their tags changed, {Collected} are in the In season collection",
+                holidays.Count,
+                movies.Count(m => QualifiedFor(m).Count > 0),
+                movies.Count,
+                tagged,
+                collected);
+        }
+        finally
+        {
+            _lock.Release();
+        }
+    }
+
+    /// <inheritdoc />
+    public void Dispose() => _lock.Dispose();
+
+    private async Task<int> UpdateTagsAsync(
+        IReadOnlyList<BaseItem> movies,
+        Func<BaseItem, List<HolidayInfo>> qualifiedFor,
+        SyncLedger ledger,
+        PluginConfiguration config,
+        CancellationToken cancellationToken)
+    {
+        var changed = 0;
+        var seen = new HashSet<Guid>();
+        foreach (var movie in movies)
+        {
+            seen.Add(movie.Id);
+            cancellationToken.ThrowIfCancellationRequested();
+            var owned = ledger.Tags.GetValueOrDefault(movie.Id) ?? [];
+            // A locked Tags field means hands off, so what the plugin added earlier stays recorded for later
+            if (movie.LockedFields.Contains(MetadataField.Tags))
+            {
+                continue;
+            }
+
+            var wanted = config.EnableTags ? qualifiedFor(movie).Select(HolidayRules.TagFor).Distinct(StringComparer.Ordinal).ToList() : [];
+            var tags = movie.Tags.ToList();
+            var toRemove = owned.Where(t => !wanted.Contains(t, StringComparer.Ordinal)).ToList();
+            // A tag already there that the plugin didn't add belongs to someone else, so it isn't recorded as ours
+            var toAdd = wanted.Where(t => !tags.Contains(t, StringComparer.OrdinalIgnoreCase)).ToList();
+
+            tags.RemoveAll(t => toRemove.Contains(t, StringComparer.Ordinal));
+            tags.AddRange(toAdd);
+            var nowOwned = owned.Where(t => wanted.Contains(t, StringComparer.Ordinal)).Concat(toAdd).Distinct(StringComparer.Ordinal).ToList();
+            if (toAdd.Count > 0 || toRemove.Count > 0)
+            {
+                // Tags about to be added are recorded first and tags about to be removed stay recorded until the write
+                // succeeds, so a failed or cancelled write never leaves a plugin tag that the plugin no longer owns
+                SetOwned(ledger, movie.Id, owned.Concat(toAdd).Distinct(StringComparer.Ordinal).ToList());
+                movie.Tags = [.. tags];
+                await movie.UpdateToRepositoryAsync(ItemUpdateType.MetadataEdit, cancellationToken).ConfigureAwait(false);
+                changed++;
+            }
+
+            SetOwned(ledger, movie.Id, nowOwned);
+        }
+
+        // Movies that left the library take their records with them. One that is only missing from this run's query
+        // keeps its record, so its tags can still be removed later.
+        foreach (var id in ledger.Tags.Keys.Where(id => !seen.Contains(id) && _libraryManager.GetItemById(id) is null).ToList())
+        {
+            ledger.Tags.Remove(id);
+        }
+
+        return changed;
+    }
+
+    /// <summary>
+    /// Finds a seasonal collection the plugin made but lost track of, as when its record was damaged, so the plugin
+    /// takes it over instead of making a second one and leaving the first behind for good.
+    /// </summary>
+    private BoxSet? FindSeasonCollection()
+    {
+        var found = _libraryManager.GetItemList(new InternalItemsQuery
+            {
+                IncludeItemTypes = [BaseItemKind.BoxSet],
+                Recursive = true,
+            })
+            .OfType<BoxSet>()
+            .FirstOrDefault(c => HolidayRules.IsSeasonCollectionName(c.Name));
+        if (found is not null)
+        {
+            _logger.LogInformation("Holiday Meter took over the collection {Name}, which it had lost track of", found.Name);
+        }
+
+        return found;
+    }
+
+    private static void SetOwned(SyncLedger ledger, Guid movieId, List<string> owned)
+    {
+        if (owned.Count > 0)
+        {
+            ledger.Tags[movieId] = owned;
+        }
+        else
+        {
+            ledger.Tags.Remove(movieId);
+        }
+    }
+
+    private async Task<int> UpdateCollectionAsync(
+        IReadOnlyList<BaseItem> movies,
+        Func<BaseItem, List<HolidayInfo>> qualifiedFor,
+        List<HolidayInfo> inSeason,
+        SyncLedger ledger,
+        PluginConfiguration config,
+        CancellationToken cancellationToken)
+    {
+        var seasonValues = inSeason.Select(h => h.Value).ToHashSet(StringComparer.Ordinal);
+        var wanted = config.EnableSeasonCollection
+            ? movies.Where(m => qualifiedFor(m).Any(h => seasonValues.Contains(h.Value))).Select(m => m.Id).ToHashSet()
+            : [];
+        var existing = (ledger.CollectionId is Guid id ? _libraryManager.GetItemById(id) as BoxSet : null) ?? FindSeasonCollection();
+        ledger.CollectionId = existing?.Id;
+
+        // Out of season, the collection goes away rather than sitting empty for months
+        if (wanted.Count == 0)
+        {
+            if (existing is not null)
+            {
+                _libraryManager.DeleteItem(existing, new DeleteOptions { DeleteFileLocation = true }, notifyParentItem: true);
+                _logger.LogInformation("Holiday Meter removed its In season collection: nothing is in season");
+            }
+
+            ledger.CollectionId = null;
+            return 0;
+        }
+
+        var name = HolidayRules.CollectionName(inSeason);
+        if (existing is null)
+        {
+            var created = await _collectionManager.CreateCollectionAsync(new CollectionCreationOptions
+            {
+                Name = name,
+                IsLocked = true,
+                ItemIdList = wanted.Select(g => g.ToString("N")).ToList(),
+            }).ConfigureAwait(false);
+            ledger.CollectionId = created.Id;
+            _logger.LogInformation("Holiday Meter made the collection {Name}", name);
+            return wanted.Count;
+        }
+
+        if (!string.Equals(existing.Name, name, StringComparison.Ordinal))
+        {
+            existing.Name = name;
+            await existing.UpdateToRepositoryAsync(ItemUpdateType.MetadataEdit, cancellationToken).ConfigureAwait(false);
+        }
+
+        var current = existing.GetLinkedChildren().Select(c => c.Id).ToHashSet();
+        var toAdd = wanted.Where(g => !current.Contains(g)).ToList();
+        var toRemove = current.Where(g => !wanted.Contains(g)).ToList();
+        if (toAdd.Count > 0)
+        {
+            await _collectionManager.AddToCollectionAsync(existing.Id, toAdd).ConfigureAwait(false);
+        }
+
+        if (toRemove.Count > 0)
+        {
+            await _collectionManager.RemoveFromCollectionAsync(existing.Id, toRemove).ConfigureAwait(false);
+        }
+
+        return wanted.Count;
+    }
+}
