@@ -6,12 +6,16 @@ targetAbi: "10.11.0.0"
 framework: "net9.0"
 overview: "Holiday movie scores and seasonal collections from Is It a Holiday Movie?"
 description: >
-  Tags your movies with community verdicts and holiday scores from
-  isitaholidaymovie.com, and keeps an "In season" collection that follows
-  the calendar: Halloween in October, Christmas in December.
+  Tags movies that voters on isitaholidaymovie.com agree are holiday movies,
+  such as "Christmas movie", and keeps an "In season" collection that follows
+  the calendar: Halloween in October, Christmas in December. It only ever
+  removes tags it added itself.
 category: "Metadata"
 owner: "jesmith0"
 artifacts:
 - "Jellyfin.Plugin.HolidayMeter.dll"
 changelog: >
-  First scaffold: plugin settings only. Nothing syncs yet.
+  First release. Tags movies that count for a holiday, such as "Christmas
+  movie"; keeps an "In season" collection for the holidays coming up; and
+  links each movie to its page on isitaholidaymovie.com. Syncs daily at 3 AM
+  and after each library scan.
