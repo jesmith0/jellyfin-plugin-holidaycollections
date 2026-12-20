@@ -1,16 +1,17 @@
 ---
-name: "Template"
-guid: "eb5d7894-8eef-4b36-aa6f-5d124e828ce1"
-version: "1.0.0.0"
+name: "Holiday Meter"
+guid: "1ecb2223-5432-454c-8640-c2c9ef148281"
+version: "0.1.0.0"
 targetAbi: "10.11.0.0"
 framework: "net9.0"
-overview: "Short description about your plugin"
+overview: "Holiday movie scores and seasonal collections from Is It a Holiday Movie?"
 description: >
-  This is a longer description that can span more than one
-  line and include details about your plugin.
-category: "General"
-owner: "jellyfin"
+  Tags your movies with community verdicts and holiday scores from
+  isitaholidaymovie.com, and keeps an "In season" collection that follows
+  the calendar: Halloween in October, Christmas in December.
+category: "Metadata"
+owner: "jesmith0"
 artifacts:
-- "Jellyfin.Plugin.Template.dll"
+- "Jellyfin.Plugin.HolidayMeter.dll"
 changelog: >
-  changelog
+  First scaffold: plugin settings only. Nothing syncs yet.

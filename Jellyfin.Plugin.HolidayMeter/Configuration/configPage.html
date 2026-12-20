@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <title>Holiday Meter</title>
+</head>
+<body>
+    <div id="HolidayMeterConfigPage" data-role="page" class="page type-interior pluginConfigurationPage" data-require="emby-input,emby-button">
+        <div data-role="content">
+            <div class="content-primary">
+                <form id="HolidayMeterConfigForm">
+                    <div class="verticalSection">
+                        <h2 class="sectionTitle">Holiday Meter</h2>
+                        <p>Holiday movie scores and seasonal collections from <a is="emby-linkbutton" class="button-link" href="https://isitaholidaymovie.com" target="_blank">Is It a Holiday Movie?</a> Syncing isn't built yet: this version only has its settings.</p>
+                    </div>
+                    <div class="inputContainer">
+                        <label class="inputLabel inputLabelUnfocused" for="SiteUrl">Site</label>
+                        <input id="SiteUrl" name="SiteUrl" type="url" is="emby-input" />
+                        <div class="fieldDescription">Where holiday lists come from. Leave as https://isitaholidaymovie.com unless you're testing against a local copy.</div>
+                    </div>
+                    <div>
+                        <button is="emby-button" type="submit" class="raised button-submit block emby-button">
+                            <span>Save</span>
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </div>
+        <script type="text/javascript">
+            var HolidayMeterConfig = {
+                pluginUniqueId: '1ecb2223-5432-454c-8640-c2c9ef148281'
+            };
+
+            document.querySelector('#HolidayMeterConfigPage')
+                .addEventListener('pageshow', function() {
+                    Dashboard.showLoadingMsg();
+                    ApiClient.getPluginConfiguration(HolidayMeterConfig.pluginUniqueId).then(function (config) {
+                        document.querySelector('#SiteUrl').value = config.SiteUrl;
+                        Dashboard.hideLoadingMsg();
+                    });
+                });
+
+            document.querySelector('#HolidayMeterConfigForm')
+                .addEventListener('submit', function(e) {
+                    Dashboard.showLoadingMsg();
+                    ApiClient.getPluginConfiguration(HolidayMeterConfig.pluginUniqueId).then(function (config) {
+                        config.SiteUrl = document.querySelector('#SiteUrl').value.trim() || 'https://isitaholidaymovie.com';
+                        ApiClient.updatePluginConfiguration(HolidayMeterConfig.pluginUniqueId, config).then(function (result) {
+                            Dashboard.processPluginConfigurationUpdateResult(result);
+                        });
+                    });
+
+                    e.preventDefault();
+                    return false;
+                });
+        </script>
+    </div>
+</body>
+</html>

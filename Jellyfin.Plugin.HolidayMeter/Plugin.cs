@@ -1,16 +1,16 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
-using Jellyfin.Plugin.Template.Configuration;
+using Jellyfin.Plugin.HolidayMeter.Configuration;
 using MediaBrowser.Common.Configuration;
 using MediaBrowser.Common.Plugins;
 using MediaBrowser.Model.Plugins;
 using MediaBrowser.Model.Serialization;
 
-namespace Jellyfin.Plugin.Template;
+namespace Jellyfin.Plugin.HolidayMeter;
 
 /// <summary>
-/// The main plugin.
+/// Holiday Meter: holiday movie scores and seasonal collections from isitaholidaymovie.com.
 /// </summary>
 public class Plugin : BasePlugin<PluginConfiguration>, IHasWebPages
 {
@@ -26,10 +26,13 @@ public class Plugin : BasePlugin<PluginConfiguration>, IHasWebPages
     }
 
     /// <inheritdoc />
-    public override string Name => "Template";
+    public override string Name => "Holiday Meter";
 
     /// <inheritdoc />
-    public override Guid Id => Guid.Parse("eb5d7894-8eef-4b36-aa6f-5d124e828ce1");
+    public override string Description => "Holiday movie scores and seasonal collections from Is It a Holiday Movie?";
+
+    /// <inheritdoc />
+    public override Guid Id => Guid.Parse("1ecb2223-5432-454c-8640-c2c9ef148281");
 
     /// <summary>
     /// Gets the current plugin instance.
