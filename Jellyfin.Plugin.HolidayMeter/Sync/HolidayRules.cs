@@ -42,6 +42,25 @@ public static class HolidayRules
     }
 
     /// <summary>
+    /// Whether the admin wants the holiday: every holiday but the exceptions, or only the ones picked. The catch-all
+    /// "holiday" is never used, since it has no list of its own.
+    /// </summary>
+    /// <param name="holiday">The holiday.</param>
+    /// <param name="config">The plugin's settings.</param>
+    /// <returns>True when the plugin should use the holiday.</returns>
+    public static bool IsWanted(HolidayInfo holiday, PluginConfiguration config)
+    {
+        if (holiday.Generic)
+        {
+            return false;
+        }
+
+        return config.HolidaySelection == HolidaySelection.OnlyPicked
+            ? config.IncludedHolidays.Contains(holiday.Value, StringComparer.Ordinal)
+            : !config.ExcludedHolidays.Contains(holiday.Value, StringComparer.Ordinal);
+    }
+
+    /// <summary>
     /// Whether the holiday falls within the next <paramref name="seasonDays"/> days, counting today.
     /// </summary>
     /// <param name="holiday">The holiday.</param>

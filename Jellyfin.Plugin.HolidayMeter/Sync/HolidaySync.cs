@@ -60,8 +60,9 @@ public sealed class HolidaySync : IDisposable
             var config = plugin.Configuration;
             var ledgerPath = Path.Join(plugin.DataFolderPath, "ledger.json");
 
+            // Holidays the admin turned off aren't downloaded, so their tags are removed and they leave the collection
             var holidays = (await _api.GetHolidaysAsync(config.SiteUrl, cancellationToken).ConfigureAwait(false))
-                .Where(h => !h.Generic)
+                .Where(h => HolidayRules.IsWanted(h, config))
                 .ToList();
             progress.Report(5);
 
@@ -86,7 +87,7 @@ public sealed class HolidaySync : IDisposable
                     }
                 }
 
-                progress.Report(5 + (45.0 * (i + 1) / holidays.Count));
+                progress.Report(5 + (45.0 * (i + 1) / Math.Max(holidays.Count, 1)));
             }
 
             var movies = _libraryManager.GetItemList(new InternalItemsQuery
