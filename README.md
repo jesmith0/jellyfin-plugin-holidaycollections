@@ -25,6 +25,16 @@ The plugin keeps a record of the tags and the collection it added, and only ever
 
 It reads the site's public [holiday lists API](https://isitaholidaymovie.com/developers): it downloads one list per holiday and matches it to your movies by TMDb ID, so your library never leaves your server.
 
+## Installing
+
+1. In Jellyfin, go to **Dashboard → Plugins → Repositories** (in some versions, **Catalog** and then the ⚙️ button) and add a repository:
+   - Name: `Holiday Meter`
+   - URL: `https://github.com/jesmith0/jellyfin-plugin-holidaymeter/releases/latest/download/manifest.json`
+2. Find **Holiday Meter** in the catalog under Metadata and install it.
+3. Restart Jellyfin.
+
+Updates appear in the same catalog. The first sync runs after the next library scan; to sync now, run **Sync holiday lists** under Scheduled Tasks.
+
 ## Requirements
 
 - Jellyfin 10.11
@@ -39,7 +49,19 @@ dotnet build --configuration Release
 dotnet test --configuration Release
 ```
 
-Copy `Jellyfin.Plugin.HolidayMeter/bin/Release/net9.0/Jellyfin.Plugin.HolidayMeter.dll` into a folder named `HolidayMeter` in your server's `plugins` directory, then restart Jellyfin.
+To try a build without releasing it, copy `Jellyfin.Plugin.HolidayMeter/bin/Release/net9.0/Jellyfin.Plugin.HolidayMeter.dll` into a folder named `HolidayMeter` in your server's `plugins` directory, then restart Jellyfin.
+
+## Releasing
+
+1. In `build.yaml`, set `version` to the new version, with four parts (`0.2.0.0`), and write its `changelog`.
+2. Merge that to `master`, then tag it with three parts and push the tag:
+
+   ```shell
+   git tag v0.2.0
+   git push origin v0.2.0
+   ```
+
+The release workflow tests and builds the plugin, then publishes a GitHub release with the plugin's zip and a new `manifest.json`. That manifest lists the new version and every earlier one, and the repository URL above always serves the latest release's copy.
 
 This project started from [jellyfin/jellyfin-plugin-template](https://github.com/jellyfin/jellyfin-plugin-template).
 

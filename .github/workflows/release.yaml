@@ -1,0 +1,90 @@
+name: '🚀 Release'
+
+# Push a tag such as v0.1.0, after setting the same version and its changelog in build.yaml
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+# Releases run one at a time, so each one reads the manifest the one before it published
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '9.0.x'
+
+      # Its own Python, so installing PyYAML doesn't depend on how the runner's system Python is set up
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install PyYAML
+        run: python -m pip install --quiet pyyaml
+
+      - name: Read the version
+        id: version
+        run: |
+          tag="${GITHUB_REF_NAME#v}"
+          # Jellyfin versions have four parts: v0.1.0 is 0.1.0.0
+          version="$tag"
+          while [ "$(echo "$version" | tr -cd . | wc -c)" -lt 3 ]; do version="$version.0"; done
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      - name: Test
+        run: dotnet test --configuration Release
+
+      - name: Build
+        run: >
+          dotnet publish Jellyfin.Plugin.HolidayMeter/Jellyfin.Plugin.HolidayMeter.csproj
+          --configuration Release --output out/bin
+          -p:Version=${{ steps.version.outputs.version }}
+          -p:AssemblyVersion=${{ steps.version.outputs.version }}
+          -p:FileVersion=${{ steps.version.outputs.version }}
+
+      - name: Package
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # The last release's manifest lists every earlier version; this release's manifest carries them forward.
+          # Only the very first release may go without one: any other failure to fetch it stops the release, since
+          # publishing without it would drop every earlier version from the catalog for good.
+          releases="$(gh release list --limit 1 --json tagName --jq length)"
+          case "$releases" in
+            ''|*[!0-9]*) echo "Couldn't tell whether there are earlier releases: '$releases'"; exit 1 ;;
+          esac
+          if [ "$releases" -gt 0 ]; then
+            gh release download --pattern manifest.json --dir out/previous
+          else
+            echo "First release: no earlier versions to carry forward"
+          fi
+          version="${{ steps.version.outputs.version }}"
+          python scripts/package.py --version "$version" --bin out/bin --out out/release \
+            --previous out/previous/manifest.json \
+            --url "https://github.com/${{ github.repository }}/releases/download/${GITHUB_REF_NAME}/holiday-meter_${version}.zip"
+
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python -c "import yaml; print(yaml.safe_load(open('build.yaml'))['changelog'])" > out/notes.md
+          cat >> out/notes.md <<'NOTES'
+
+          ### Install
+          In Jellyfin, go to Dashboard → Plugins → Repositories (Catalog → ⚙️ in some versions), add this repository URL, then install **Holiday Meter** from the catalog:
+
+          ```
+          https://github.com/${{ github.repository }}/releases/latest/download/manifest.json
+          ```
+          NOTES
+          gh release create "$GITHUB_REF_NAME" out/release/* --title "Holiday Meter $GITHUB_REF_NAME" --notes-file out/notes.md
