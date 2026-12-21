@@ -10,6 +10,8 @@ Holiday movie scores and seasonal collections from [Is It a Holiday Movie?](http
 - Keeps one **"In season" collection** that follows the calendar, such as `In season: Christmas` in December. It goes away when no holiday is coming up.
 - **Links** each movie to its page on isitaholidaymovie.com, beside the IMDb and TMDB links.
 
+It uses every holiday on the site, including ones the site adds later, except any you turn off; or you can pick only the holidays you want. Turning a holiday off removes the tags Holiday Meter added for it.
+
 A movie counts when at least 60% of voters agree, once it has 5 or more votes. With fewer votes, a holiday score of 70 or more from people's answers counts instead; a score that's only an AI estimate never does. You can change all of these in the plugin's settings.
 
 It syncs daily at 3 AM and after each library scan. To sync now, run **Sync holiday lists** under Dashboard → Scheduled Tasks.

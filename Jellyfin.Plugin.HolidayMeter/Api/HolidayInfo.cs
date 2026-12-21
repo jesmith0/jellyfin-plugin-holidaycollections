@@ -22,6 +22,10 @@ public sealed class HolidayInfo
     [JsonRequired]
     public string Label { get; init; } = string.Empty;
 
+    /// <summary>Gets the holiday's emoji, such as "🎄", if it has one.</summary>
+    [JsonPropertyName("emoji")]
+    public string? Emoji { get; init; }
+
     /// <summary>Gets a value indicating whether this is the catch-all "holiday", which has votes but no scores.</summary>
     [JsonPropertyName("generic")]
     public bool Generic { get; init; }

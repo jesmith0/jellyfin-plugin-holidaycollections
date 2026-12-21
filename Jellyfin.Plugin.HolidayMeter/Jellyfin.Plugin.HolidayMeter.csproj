@@ -10,6 +10,8 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <!-- For the settings page's endpoint; the server provides ASP.NET Core -->
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
     <PackageReference Include="Jellyfin.Controller" Version="10.11.5" >
       <ExcludeAssets>runtime</ExcludeAssets>
     </PackageReference>

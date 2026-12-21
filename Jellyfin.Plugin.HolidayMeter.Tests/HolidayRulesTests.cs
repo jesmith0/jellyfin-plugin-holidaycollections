@@ -49,6 +49,35 @@ public class HolidayRulesTests
         Assert.Equal(expected, HolidayRules.IsInSeason(holiday, DateOnly.Parse(today, System.Globalization.CultureInfo.InvariantCulture), 30));
     }
 
+    [Theory]
+    [InlineData("christmas", true)]
+    [InlineData("valentines", false)] // an exception
+    [InlineData("arbor-day", true)] // a holiday the site adds later is used automatically
+    public void EveryHolidayExceptTheExceptions(string value, bool expected)
+    {
+        var config = new PluginConfiguration { HolidaySelection = HolidaySelection.AllExcept, ExcludedHolidays = ["valentines"], IncludedHolidays = ["arbor-day"] };
+        Assert.Equal(expected, HolidayRules.IsWanted(new HolidayInfo { Value = value, Label = value }, config));
+    }
+
+    [Theory]
+    [InlineData("christmas", true)]
+    [InlineData("halloween", false)]
+    [InlineData("valentines", false)] // only the picks count, whatever the exceptions list says
+    [InlineData("arbor-day", false)] // a holiday the site adds later is left out
+    public void OnlyThePickedHolidays(string value, bool expected)
+    {
+        var config = new PluginConfiguration { HolidaySelection = HolidaySelection.OnlyPicked, IncludedHolidays = ["christmas"], ExcludedHolidays = ["christmas"] };
+        Assert.Equal(expected, HolidayRules.IsWanted(new HolidayInfo { Value = value, Label = value }, config));
+    }
+
+    [Fact]
+    public void ByDefaultEveryHolidayIsUsedButTheCatchAll()
+    {
+        var config = new PluginConfiguration();
+        Assert.True(HolidayRules.IsWanted(new HolidayInfo { Value = "christmas", Label = "Christmas" }, config));
+        Assert.False(HolidayRules.IsWanted(new HolidayInfo { Value = "holiday", Label = "Holiday", Generic = true }, config));
+    }
+
     [Fact]
     public void TheGenericHolidayIsNeverInSeason()
     {
