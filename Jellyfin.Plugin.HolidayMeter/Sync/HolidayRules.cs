@@ -139,5 +139,5 @@ public static class HolidayRules
 
     // A missing axis reads as null, which fails every comparison, so a rule that needs it never matches
     private static int? AxisScore(HolidayMovie movie, string axis) =>
-        movie.Axes is not null && movie.Axes.TryGetValue(axis, out var found) && found is not null ? found.Score : null;
+        movie.Axes is not null && movie.Axes.TryGetValue(axis, out var found) ? found?.Score : null;
 }

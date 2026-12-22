@@ -7,10 +7,12 @@ namespace Jellyfin.Plugin.HolidayMeter.Api;
 /// </summary>
 public sealed class HolidayAxis
 {
-    /// <summary>Gets the axis score, 0 to 100.</summary>
+    /// <summary>
+    /// Gets the axis score, 0 to 100, or null. Not required: axes only feed the optional shape tags, so a missing
+    /// score means no shape tag for the movie rather than a failed sync.
+    /// </summary>
     [JsonPropertyName("score")]
-    [JsonRequired]
-    public int Score { get; init; }
+    public int? Score { get; init; }
 
     /// <summary>Gets where the score comes from: "votes", "mixed" or "guess".</summary>
     [JsonPropertyName("source")]

@@ -23,6 +23,8 @@
                         .hmChips .hmWord { opacity: .7; }
                         .hmNote { margin: 0 0 1em 2.2em; opacity: .8; }
                         .hmOption { display: block; margin-bottom: .6em; }
+                        .hmGroup { font-weight: 600; margin: 1.2em 0 .6em; opacity: .9; }
+                        .hmGroupNote { margin: -.3em 0 .8em; }
                     </style>
                     <h3 class="sectionTitle">Holidays</h3>
                     <div class="radioContainer">
@@ -44,27 +46,33 @@
                     <div class="hmNote" id="HolidayNote"></div>
 
                     <h3 class="sectionTitle">Show results as</h3>
+                    <div class="hmGroup">Holiday tags</div>
                     <div class="checkboxContainer checkboxContainer-withDescription">
                         <label class="emby-checkbox-label">
                             <input id="EnableTags" type="checkbox" is="emby-checkbox" />
-                            <span>Tags</span>
+                            <span>"Christmas movie"</span>
                         </label>
-                        <div class="fieldDescription checkboxFieldDescription">Tags such as "Christmas movie". Turning this off removes the tags Holiday Meter added, and never tags you added yourself.</div>
+                        <div class="fieldDescription checkboxFieldDescription">Movies that count for the holiday. Turning this off removes these tags, and never tags you added yourself.</div>
                     </div>
+
+                    <div class="hmGroup">Specialty tags</div>
+                    <div class="fieldDescription hmGroupNote">These can come from the site's AI estimates until enough people answer. Turning one off removes its tags.</div>
                     <div class="checkboxContainer checkboxContainer-withDescription">
                         <label class="emby-checkbox-label">
                             <input id="EnableTechnicallyTags" type="checkbox" is="emby-checkbox" />
-                            <span>"Technically" tags</span>
+                            <span>"Technically Christmas"</span>
                         </label>
-                        <div class="fieldDescription checkboxFieldDescription">"Technically Christmas" for movies set at the holiday that don't feel festive, like Die Hard. These can come from the site's AI estimates until enough people answer.</div>
+                        <div class="fieldDescription checkboxFieldDescription">Set at the holiday, but not festive. Like Die Hard.</div>
                     </div>
                     <div class="checkboxContainer checkboxContainer-withDescription">
                         <label class="emby-checkbox-label">
                             <input id="EnableVibesTags" type="checkbox" is="emby-checkbox" />
-                            <span>"Vibes" tags</span>
+                            <span>"Christmas vibes"</span>
                         </label>
-                        <div class="fieldDescription checkboxFieldDescription">"Halloween vibes" for movies that feel like the holiday without showing it, like Ghostbusters. These can come from the site's AI estimates too.</div>
+                        <div class="fieldDescription checkboxFieldDescription">Feels like the holiday without showing it. Like Ghostbusters for Halloween.</div>
                     </div>
+
+                    <div class="hmGroup">Collection</div>
                     <div class="checkboxContainer checkboxContainer-withDescription">
                         <label class="emby-checkbox-label">
                             <input id="EnableSeasonCollection" type="checkbox" is="emby-checkbox" />

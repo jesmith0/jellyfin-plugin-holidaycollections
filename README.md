@@ -2,12 +2,12 @@
 
 Holiday movie scores and seasonal collections from [Is It a Holiday Movie?](https://isitaholidaymovie.com), right in your Jellyfin library.
 
-> **Early development.** Version 0.1: tags, shape tags, the "In season" collection and site links work. Voting is still to come.
+> **Early development.** Version 0.1: holiday tags, specialty tags, the "In season" collection and site links work. Voting is still to come.
 
 ## What it does
 
 - **Tags** movies that count for a holiday, such as `Christmas movie`, so you can filter and sort by them in any Jellyfin app.
-- Adds **shape tags** that say *how* a movie relates to a holiday, even one that doesn't count for it:
+- Adds **specialty tags** that say *how* a movie relates to a holiday, even one that doesn't count for it:
   - `Technically Christmas`: the holiday is on screen, but the movie doesn't feel festive. Die Hard, Batman Returns, Iron Man 3.
   - `Halloween vibes`: the movie feels like the holiday without showing it or being about it. Ghostbusters, Corpse Bride, Sleepy Hollow.
 - Keeps one **"In season" collection** that follows the calendar, such as `In season: Christmas` in December. It goes away when no holiday is coming up.
@@ -17,7 +17,7 @@ It uses every holiday on the site, including ones the site adds later, except an
 
 A movie counts when at least 60% of voters agree, once it has 5 or more votes. With fewer votes, a holiday score of 70 or more from people's answers counts instead; a score that's only an AI estimate never does. You can change all of these in the plugin's settings.
 
-Shape tags come from the site's five-part holiday score: how much the holiday shows on screen, whether the story needs it, and whether the movie feels like it. Most of those scores are AI estimates until enough people answer the site's questions, and voters' answers replace the estimates as they come in. Shape tags describe what a movie is like rather than claim it counts for the holiday, so they use the estimates. Each kind of shape tag has its own switch in the settings, so you can keep one, both or neither.
+Specialty tags come from the site's five-part holiday score: how much the holiday shows on screen, whether the story needs it, and whether the movie feels like it. Most of those scores are AI estimates until enough people answer the site's questions, and voters' answers replace the estimates as they come in. They describe what a movie is like rather than claim it counts for the holiday, so they use the estimates. Each kind has its own switch in the settings, separate from the holiday tags, so you can keep any mix.
 
 It syncs daily at 3 AM and after each library scan. To sync now, run **Sync holiday lists** under Dashboard → Scheduled Tasks.
 

@@ -152,6 +152,22 @@ public class HolidayRulesTests
     }
 
     [Fact]
+    public void AnAxisWithoutAScoreCountsAsMissing()
+    {
+        var movie = new HolidayMovie
+        {
+            TmdbId = 1,
+            Axes = new Dictionary<string, HolidayAxis>
+            {
+                ["visuals"] = new() { Score = 90 },
+                ["themes"] = new() { Score = 10 },
+                ["vibe"] = new() { Score = null },
+            },
+        };
+        Assert.Empty(HolidayRules.ShapeTagsFor(movie, Christmas, Defaults));
+    }
+
+    [Fact]
     public void AMovieWithoutAxesGetsNoShapeTags()
     {
         Assert.Empty(HolidayRules.ShapeTagsFor(Movie(agree: 8), Christmas, Defaults));

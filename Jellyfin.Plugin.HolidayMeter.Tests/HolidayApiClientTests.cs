@@ -98,6 +98,17 @@ public class HolidayApiClientTests
     }
 
     [Fact]
+    public async Task ABadAxisDoesNotSpoilTheList()
+    {
+        // Axes only feed the optional shape tags, so gaps in them mustn't stop the sync
+        var movies = await Client(_ => """{"movies":[{"tmdb_id":1,"agree":5,"disagree":0,"axes":{"vibe":{"score":null,"source":"guess"},"visuals":{"source":"guess"},"themes":null}}],"next":null}""")
+            .GetHolidayMoviesAsync(Site, "christmas", CancellationToken.None);
+        Assert.Null(movies[0].Axes!["vibe"].Score);
+        Assert.Null(movies[0].Axes!["visuals"].Score);
+        Assert.Null(movies[0].Axes!["themes"]);
+    }
+
+    [Fact]
     public async Task AListThatNeverEndsThrows()
     {
         await Assert.ThrowsAsync<InvalidDataException>(() => Client(_ => """{"movies":[],"next":"?page=again"}""")

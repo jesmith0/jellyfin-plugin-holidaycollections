@@ -7,7 +7,7 @@ framework: "net9.0"
 overview: "Holiday movie scores and seasonal collections from Is It a Holiday Movie?"
 description: >
   Tags movies that voters on isitaholidaymovie.com agree are holiday movies,
-  such as "Christmas movie"; adds shape tags such as "Technically Christmas"
+  such as "Christmas movie"; adds specialty tags such as "Technically Christmas"
   for Die Hard and "Halloween vibes" for Ghostbusters; and keeps an "In
   season" collection that follows the calendar: Halloween in October,
   Christmas in December. It only ever removes tags it added itself.
@@ -17,7 +17,7 @@ artifacts:
 - "Jellyfin.Plugin.HolidayMeter.dll"
 changelog: >
   First release. Tags movies that count for a holiday, such as "Christmas
-  movie"; adds shape tags such as "Technically Christmas" and "Halloween
+  movie"; adds specialty tags such as "Technically Christmas" and "Halloween
   vibes"; keeps an "In season" collection for the holidays coming up; and
   links each movie to its page on isitaholidaymovie.com. Syncs daily at 3 AM
   and after each library scan.
