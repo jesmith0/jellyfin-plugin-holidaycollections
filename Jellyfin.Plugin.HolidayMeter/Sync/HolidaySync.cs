@@ -17,8 +17,8 @@ using Microsoft.Extensions.Logging;
 namespace Jellyfin.Plugin.HolidayMeter.Sync;
 
 /// <summary>
-/// Downloads each holiday's list and applies it to the library: tags such as "Christmas movie", and one "In season"
-/// collection that follows the calendar.
+/// Downloads each holiday's list and applies it to the library: tags such as "Christmas movie" and
+/// "Technically Christmas", and one "In season" collection that follows the calendar.
 /// </summary>
 public sealed class HolidaySync : IDisposable
 {
@@ -66,24 +66,25 @@ public sealed class HolidaySync : IDisposable
                 .ToList();
             progress.Report(5);
 
-            // TMDb id to the holidays the movie counts for
+            // TMDb id to the holidays the movie counts for, and to its shape tags
             var qualified = new Dictionary<string, List<HolidayInfo>>(StringComparer.Ordinal);
+            var shapeTags = new Dictionary<string, List<string>>(StringComparer.Ordinal);
             for (var i = 0; i < holidays.Count; i++)
             {
                 var holiday = holidays[i];
                 var list = await _api.GetHolidayMoviesAsync(config.SiteUrl, holiday.Slug, cancellationToken).ConfigureAwait(false);
-                foreach (var movie in list.Where(m => HolidayRules.Qualifies(m, config)))
+                foreach (var movie in list)
                 {
                     var key = movie.TmdbId.ToString(System.Globalization.CultureInfo.InvariantCulture);
-                    if (!qualified.TryGetValue(key, out var forMovie))
+                    // A list can repeat a movie, and the movie should still get each tag once
+                    if (HolidayRules.Qualifies(movie, config))
                     {
-                        qualified[key] = forMovie = [];
+                        AddOnce(qualified, key, holiday);
                     }
 
-                    // A list can repeat a movie, and the movie should still get its tag once
-                    if (!forMovie.Contains(holiday))
+                    foreach (var tag in HolidayRules.ShapeTagsFor(movie, holiday, config))
                     {
-                        forMovie.Add(holiday);
+                        AddOnce(shapeTags, key, tag);
                     }
                 }
 
@@ -99,12 +100,22 @@ public sealed class HolidaySync : IDisposable
             });
             List<HolidayInfo> QualifiedFor(BaseItem movie) =>
                 movie.GetProviderId(MetadataProvider.Tmdb) is string id && qualified.TryGetValue(id, out var forMovie) ? forMovie : [];
+            List<string> TagsFor(BaseItem movie)
+            {
+                var tags = config.EnableTags ? QualifiedFor(movie).Select(HolidayRules.TagFor).ToList() : [];
+                if (movie.GetProviderId(MetadataProvider.Tmdb) is string id && shapeTags.TryGetValue(id, out var shapes))
+                {
+                    tags.AddRange(shapes);
+                }
+
+                return tags.Distinct(StringComparer.Ordinal).ToList();
+            }
 
             var ledger = await SyncLedger.LoadAsync(ledgerPath, _logger, cancellationToken).ConfigureAwait(false);
             int tagged, collected;
             try
             {
-                tagged = await UpdateTagsAsync(movies, QualifiedFor, ledger, config, cancellationToken).ConfigureAwait(false);
+                tagged = await UpdateTagsAsync(movies, TagsFor, ledger, cancellationToken).ConfigureAwait(false);
                 progress.Report(80);
 
                 var today = DateOnly.FromDateTime(DateTime.Now);
@@ -141,9 +152,8 @@ public sealed class HolidaySync : IDisposable
 
     private async Task<int> UpdateTagsAsync(
         IReadOnlyList<BaseItem> movies,
-        Func<BaseItem, List<HolidayInfo>> qualifiedFor,
+        Func<BaseItem, List<string>> tagsFor,
         SyncLedger ledger,
-        PluginConfiguration config,
         CancellationToken cancellationToken)
     {
         var changed = 0;
@@ -159,7 +169,7 @@ public sealed class HolidaySync : IDisposable
                 continue;
             }
 
-            var wanted = config.EnableTags ? qualifiedFor(movie).Select(HolidayRules.TagFor).Distinct(StringComparer.Ordinal).ToList() : [];
+            var wanted = tagsFor(movie);
             var tags = movie.Tags.ToList();
             var toRemove = owned.Where(t => !wanted.Contains(t, StringComparer.Ordinal)).ToList();
             // A tag already there that the plugin didn't add belongs to someone else, so it isn't recorded as ours
@@ -210,6 +220,19 @@ public sealed class HolidaySync : IDisposable
         }
 
         return found;
+    }
+
+    private static void AddOnce<T>(Dictionary<string, List<T>> map, string key, T value)
+    {
+        if (!map.TryGetValue(key, out var values))
+        {
+            map[key] = values = [];
+        }
+
+        if (!values.Contains(value))
+        {
+            values.Add(value);
+        }
     }
 
     private static void SetOwned(SyncLedger ledger, Guid movieId, List<string> owned)

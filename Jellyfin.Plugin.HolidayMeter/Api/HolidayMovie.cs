@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.Text.Json.Serialization;
 
 namespace Jellyfin.Plugin.HolidayMeter.Api;
@@ -27,4 +28,11 @@ public sealed class HolidayMovie
     /// <summary>Gets where the score comes from: "votes", "mixed" or "guess".</summary>
     [JsonPropertyName("score_source")]
     public string? ScoreSource { get; init; }
+
+    /// <summary>
+    /// Gets the movie's axis scores by name: "visuals", "themes", "vibe", "tradition" and "personal". Axes nobody
+    /// answered or guessed are left out, and so is the whole field for a movie known only by its verdict votes.
+    /// </summary>
+    [JsonPropertyName("axes")]
+    public IReadOnlyDictionary<string, HolidayAxis>? Axes { get; init; }
 }
