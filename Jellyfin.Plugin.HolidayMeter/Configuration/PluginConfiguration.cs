@@ -19,6 +19,8 @@ public class PluginConfiguration : BasePluginConfiguration
     {
         SiteUrl = DefaultSiteUrl;
         EnableTags = true;
+        EnableTechnicallyTags = true;
+        EnableVibesTags = true;
         EnableSeasonCollection = true;
         MinVotes = 5;
         MinAgreePercent = 60;
@@ -38,6 +40,18 @@ public class PluginConfiguration : BasePluginConfiguration
     /// Gets or sets a value indicating whether movies get tags such as "Christmas movie".
     /// </summary>
     public bool EnableTags { get; set; }
+
+    /// <summary>
+    /// Gets or sets a value indicating whether movies get shape tags such as "Technically Christmas", for movies set at
+    /// the holiday that don't feel festive.
+    /// </summary>
+    public bool EnableTechnicallyTags { get; set; }
+
+    /// <summary>
+    /// Gets or sets a value indicating whether movies get shape tags such as "Halloween vibes", for movies that feel
+    /// like the holiday without showing it.
+    /// </summary>
+    public bool EnableVibesTags { get; set; }
 
     /// <summary>
     /// Gets or sets a value indicating whether the plugin keeps an "In season" collection.

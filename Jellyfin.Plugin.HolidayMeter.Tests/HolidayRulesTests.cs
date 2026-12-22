@@ -1,4 +1,6 @@
 using System;
+using System.Collections.Generic;
+using System.Linq;
 using Jellyfin.Plugin.HolidayMeter.Api;
 using Jellyfin.Plugin.HolidayMeter.Configuration;
 using Jellyfin.Plugin.HolidayMeter.Sync;
@@ -9,6 +11,7 @@ namespace Jellyfin.Plugin.HolidayMeter.Tests;
 public class HolidayRulesTests
 {
     private static readonly PluginConfiguration Defaults = new();
+    private static readonly HolidayInfo Christmas = new() { Value = "christmas", Slug = "christmas", Label = "Christmas" };
 
     private static HolidayMovie Movie(int agree = 0, int disagree = 0, int? score = null, string? source = null) =>
         new() { TmdbId = 1, Agree = agree, Disagree = disagree, Score = score, ScoreSource = source };
@@ -104,5 +107,73 @@ public class HolidayRulesTests
     public void RecognisesSeasonCollectionNames(string? name, bool expected)
     {
         Assert.Equal(expected, HolidayRules.IsSeasonCollectionName(name));
+    }
+
+    private static HolidayMovie Shaped(int? visuals, int? themes, int? vibe)
+    {
+        var axes = new Dictionary<string, HolidayAxis>();
+        void Add(string name, int? score)
+        {
+            if (score is int s)
+            {
+                axes[name] = new HolidayAxis { Score = s, Source = "guess" };
+            }
+        }
+
+        Add("visuals", visuals);
+        Add("themes", themes);
+        Add("vibe", vibe);
+        return new HolidayMovie { TmdbId = 1, Axes = axes };
+    }
+
+    [Theory]
+    [InlineData(70, 63, 37, "Technically Christmas")] // Die Hard: there's no mistaking the season, little festive feeling
+    [InlineData(60, 10, 49, "Technically Christmas")] // just inside both limits
+    [InlineData(59, 10, 10, "")] // not enough of the holiday on screen
+    [InlineData(93, 43, 91, "")] // Home Alone: festive, so not just technically
+    [InlineData(45, 20, 90, "Christmas vibes")] // feels like it without showing it
+    [InlineData(10, 18, 70, "Christmas vibes")] // just inside the limit
+    [InlineData(10, 18, 69, "")]
+    [InlineData(49, 50, 90, "")] // about the holiday, so more than a vibe
+    [InlineData(50, 10, 90, "")] // shows the holiday, so more than a vibe
+    [InlineData(10, 10, 10, "")]
+    public void ShapeTagsFollowTheAxes(int visuals, int themes, int vibe, string expected)
+    {
+        Assert.Equal(expected, string.Join(",", HolidayRules.ShapeTagsFor(Shaped(visuals, themes, vibe), Christmas, Defaults)));
+    }
+
+    [Theory]
+    [InlineData(null, 10, 37)] // a rule never matches on a missing axis
+    [InlineData(70, 10, null)]
+    [InlineData(10, null, 90)]
+    public void AMissingAxisGivesNoShapeTag(int? visuals, int? themes, int? vibe)
+    {
+        Assert.Empty(HolidayRules.ShapeTagsFor(Shaped(visuals, themes, vibe), Christmas, Defaults));
+    }
+
+    [Fact]
+    public void AMovieWithoutAxesGetsNoShapeTags()
+    {
+        Assert.Empty(HolidayRules.ShapeTagsFor(Movie(agree: 8), Christmas, Defaults));
+    }
+
+    [Fact]
+    public void ShapeTagsFollowTheHolidayLabel()
+    {
+        var halloween = new HolidayInfo { Value = "halloween", Slug = "halloween", Label = "Halloween" };
+        Assert.Equal(["Technically Halloween"], HolidayRules.ShapeTagsFor(Shaped(80, 10, 20), halloween, Defaults).ToList());
+        Assert.Equal(["Halloween vibes"], HolidayRules.ShapeTagsFor(Shaped(20, 10, 90), halloween, Defaults).ToList());
+    }
+
+    [Theory]
+    [InlineData(true, true, "Technically Christmas", "Christmas vibes")]
+    [InlineData(true, false, "Technically Christmas", "")]
+    [InlineData(false, true, "", "Christmas vibes")]
+    [InlineData(false, false, "", "")]
+    public void EachKindOfShapeTagHasItsOwnSwitch(bool technically, bool vibes, string dieHard, string ghostbusters)
+    {
+        var config = new PluginConfiguration { EnableTechnicallyTags = technically, EnableVibesTags = vibes };
+        Assert.Equal(dieHard, string.Join(",", HolidayRules.ShapeTagsFor(Shaped(70, 63, 37), Christmas, config)));
+        Assert.Equal(ghostbusters, string.Join(",", HolidayRules.ShapeTagsFor(Shaped(45, 20, 90), Christmas, config)));
     }
 }

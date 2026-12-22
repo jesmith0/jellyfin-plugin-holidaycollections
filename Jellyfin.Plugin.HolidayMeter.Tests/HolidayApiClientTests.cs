@@ -86,6 +86,18 @@ public class HolidayApiClientTests
     }
 
     [Fact]
+    public async Task ReadsAxes()
+    {
+        var movies = await Client(_ => """{"movies":[{"tmdb_id":562,"agree":8,"disagree":0,"score":51,"score_source":"mixed","axes":{"visuals":{"score":70,"source":"votes"},"vibe":{"score":37,"source":"mixed"}}},{"tmdb_id":2,"agree":1,"disagree":0}],"next":null}""")
+            .GetHolidayMoviesAsync(Site, "christmas", CancellationToken.None);
+        var axes = movies[0].Axes!;
+        Assert.Equal(70, axes["visuals"].Score);
+        Assert.Equal("mixed", axes["vibe"].Source);
+        Assert.False(axes.ContainsKey("themes"));
+        Assert.Null(movies[1].Axes);
+    }
+
+    [Fact]
     public async Task AListThatNeverEndsThrows()
     {
         await Assert.ThrowsAsync<InvalidDataException>(() => Client(_ => """{"movies":[],"next":"?page=again"}""")

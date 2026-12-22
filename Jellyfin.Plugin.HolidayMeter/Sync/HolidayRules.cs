@@ -17,6 +17,14 @@ public static class HolidayRules
     /// </summary>
     public const string CollectionPrefix = "In season: ";
 
+    // Limits for the shape tags, chosen against the site's lists in December 2026. "Technically" at a visuals limit of
+    // 60 takes in Lethal Weapon, Carol and Kiss Kiss Bang Bang, which 70 would leave out.
+    private const int TechnicallyMinVisuals = 60;
+    private const int TechnicallyMaxVibe = 50;
+    private const int VibesMinVibe = 70;
+    private const int VibesMaxVisuals = 50;
+    private const int VibesMaxThemes = 50;
+
     // Score sources that include people's answers. Anything else, including a source the plugin doesn't know yet, is
     // treated as an AI estimate.
     private static readonly string[] _answeredSources = ["votes", "mixed"];
@@ -87,6 +95,33 @@ public static class HolidayRules
     public static string TagFor(HolidayInfo holiday) => holiday.Label + " movie";
 
     /// <summary>
+    /// The shape tags a movie gets for a holiday: "Technically Christmas" when the holiday is on screen but the movie
+    /// doesn't feel festive, like Die Hard, and "Christmas vibes" when the movie feels like the holiday without showing
+    /// it or being about it, like Ghostbusters for Halloween. Axis scores may be AI guesses: these tags describe what a
+    /// movie is like rather than claim it counts for the holiday, and votes replace the guesses as they come in.
+    /// </summary>
+    /// <param name="movie">The movie's entry in the holiday's list.</param>
+    /// <param name="holiday">The holiday.</param>
+    /// <param name="config">The plugin's settings, which turn each kind of shape tag on or off.</param>
+    /// <returns>The tags, none when an axis the rule needs is missing.</returns>
+    public static IEnumerable<string> ShapeTagsFor(HolidayMovie movie, HolidayInfo holiday, PluginConfiguration config)
+    {
+        var visuals = AxisScore(movie, "visuals");
+        var themes = AxisScore(movie, "themes");
+        var vibe = AxisScore(movie, "vibe");
+
+        if (config.EnableTechnicallyTags && visuals >= TechnicallyMinVisuals && vibe < TechnicallyMaxVibe)
+        {
+            yield return "Technically " + holiday.Label;
+        }
+
+        if (config.EnableVibesTags && vibe >= VibesMinVibe && visuals < VibesMaxVisuals && themes < VibesMaxThemes)
+        {
+            yield return holiday.Label + " vibes";
+        }
+    }
+
+    /// <summary>
     /// The seasonal collection's name, such as "In season: Christmas &amp; Hanukkah".
     /// </summary>
     /// <param name="holidays">The holidays in season, soonest first.</param>
@@ -101,4 +136,8 @@ public static class HolidayRules
     /// <returns>True when it is.</returns>
     public static bool IsSeasonCollectionName(string? name) =>
         name is not null && name.StartsWith(CollectionPrefix, StringComparison.Ordinal) && name.Length > CollectionPrefix.Length;
+
+    // A missing axis reads as null, which fails every comparison, so a rule that needs it never matches
+    private static int? AxisScore(HolidayMovie movie, string axis) =>
+        movie.Axes is not null && movie.Axes.TryGetValue(axis, out var found) && found is not null ? found.Score : null;
 }

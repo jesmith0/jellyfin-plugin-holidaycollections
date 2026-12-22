@@ -53,6 +53,20 @@
                     </div>
                     <div class="checkboxContainer checkboxContainer-withDescription">
                         <label class="emby-checkbox-label">
+                            <input id="EnableTechnicallyTags" type="checkbox" is="emby-checkbox" />
+                            <span>"Technically" tags</span>
+                        </label>
+                        <div class="fieldDescription checkboxFieldDescription">"Technically Christmas" for movies set at the holiday that don't feel festive, like Die Hard. These can come from the site's AI estimates until enough people answer.</div>
+                    </div>
+                    <div class="checkboxContainer checkboxContainer-withDescription">
+                        <label class="emby-checkbox-label">
+                            <input id="EnableVibesTags" type="checkbox" is="emby-checkbox" />
+                            <span>"Vibes" tags</span>
+                        </label>
+                        <div class="fieldDescription checkboxFieldDescription">"Halloween vibes" for movies that feel like the holiday without showing it, like Ghostbusters. These can come from the site's AI estimates too.</div>
+                    </div>
+                    <div class="checkboxContainer checkboxContainer-withDescription">
+                        <label class="emby-checkbox-label">
                             <input id="EnableSeasonCollection" type="checkbox" is="emby-checkbox" />
                             <span>"In season" collection</span>
                         </label>
@@ -96,7 +110,7 @@
         <script type="text/javascript">
             var HolidayMeterConfig = {
                 pluginUniqueId: '1ecb2223-5432-454c-8640-c2c9ef148281',
-                checkboxes: ['EnableTags', 'EnableSeasonCollection'],
+                checkboxes: ['EnableTags', 'EnableTechnicallyTags', 'EnableVibesTags', 'EnableSeasonCollection'],
                 numbers: ['MinAgreePercent', 'MinVotes', 'MinScore', 'SeasonDays'],
                 // The site's holidays, by key, once loaded; and the two lists being edited
                 holidays: null,
