@@ -13,6 +13,7 @@ description: >
   Christmas in December. It only ever removes tags it added itself.
 category: "Metadata"
 owner: "jesmith0"
+imageUrl: "https://raw.githubusercontent.com/jesmith0/jellyfin-plugin-holidaymeter/master/images/holiday-meter.png"
 artifacts:
 - "Jellyfin.Plugin.HolidayMeter.dll"
 changelog: >
