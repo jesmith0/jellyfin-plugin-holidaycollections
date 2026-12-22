@@ -23,6 +23,8 @@ public class PluginServiceRegistrator : IPluginServiceRegistrator
             .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { AllowAutoRedirect = false });
         serviceCollection.AddSingleton<SiteVoteClient>();
         serviceCollection.AddSingleton<VoteStore>();
+        serviceCollection.AddSingleton<PlaylistWatcher>();
+        serviceCollection.AddHostedService(services => services.GetRequiredService<PlaylistWatcher>());
         serviceCollection.AddSingleton<VoteSync>();
         serviceCollection.AddSingleton<LinkService>();
     }

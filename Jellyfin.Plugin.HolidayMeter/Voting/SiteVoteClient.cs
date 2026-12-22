@@ -86,11 +86,32 @@ public sealed class SiteVoteClient
 
     private static Uri Url(string siteUrl, string path) => new(siteUrl.TrimEnd('/') + "/api/v1/" + path);
 
+    // Whether a key from one address can be sent to the other.
+    internal static bool IsKeyFor(string keySite, string siteUrl) =>
+        Uri.TryCreate(keySite, UriKind.Absolute, out var from) && Uri.TryCreate(siteUrl, UriKind.Absolute, out var to) && IsSameSite(from, to);
+
+    // The API explains every refusal as { "error": "..." }.
+    private static async Task<bool> IsFromApiAsync(HttpResponseMessage response, CancellationToken cancellationToken)
+    {
+        try
+        {
+            using var body = JsonDocument.Parse(await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false));
+            return body.RootElement.ValueKind == JsonValueKind.Object
+                && body.RootElement.TryGetProperty("error", out var error)
+                && error.ValueKind == JsonValueKind.String;
+        }
+        catch (JsonException)
+        {
+            return false;
+        }
+    }
+
     // Whether a redirect leads to the same site, with or without "www.", and doesn't give up HTTPS. Keys go nowhere else.
     private static bool IsSameSite(Uri from, Uri to)
     {
         static string Host(Uri uri) => uri.Host.StartsWith("www.", StringComparison.OrdinalIgnoreCase) ? uri.Host[4..] : uri.Host;
         return string.Equals(Host(from), Host(to), StringComparison.OrdinalIgnoreCase)
+            && ((from.IsDefaultPort && to.IsDefaultPort) || from.Port == to.Port)
             && (to.Scheme == Uri.UriSchemeHttps || (to.Scheme == Uri.UriSchemeHttp && from.Scheme == Uri.UriSchemeHttp));
     }
 
@@ -125,9 +146,11 @@ public sealed class SiteVoteClient
         return response.StatusCode switch
         {
             >= HttpStatusCode.OK and < HttpStatusCode.MultipleChoices => VoteResult.Saved,
-            HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden => VoteResult.KeyRefused,
+            // A firewall, a proxy or a site in the middle of an update can give the same answers, and none of them know
+            // anything about the key or the movie
+            HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden when await IsFromApiAsync(response, cancellationToken).ConfigureAwait(false) => VoteResult.KeyRefused,
             HttpStatusCode.TooManyRequests => VoteResult.TooMany,
-            HttpStatusCode.BadRequest or HttpStatusCode.NotFound => VoteResult.MovieRefused,
+            HttpStatusCode.BadRequest or HttpStatusCode.NotFound when await IsFromApiAsync(response, cancellationToken).ConfigureAwait(false) => VoteResult.MovieRefused,
             _ => VoteResult.Failed,
         };
     }

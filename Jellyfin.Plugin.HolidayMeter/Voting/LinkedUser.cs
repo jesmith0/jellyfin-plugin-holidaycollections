@@ -11,6 +11,9 @@ internal sealed class LinkedUser
     /// <summary>Gets or sets the key that votes as them.</summary>
     public string Key { get; set; } = string.Empty;
 
+    /// <summary>Gets or sets the address of the site the key is from. It's never sent anywhere else.</summary>
+    public string Site { get; set; } = string.Empty;
+
     /// <summary>Gets or sets when they linked.</summary>
     public DateTime LinkedAt { get; set; }
 

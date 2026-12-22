@@ -121,7 +121,7 @@ public sealed class LinkService : IDisposable
 
                 if (result == LinkPoll.Approved)
                 {
-                    if (!await _sync.LinkAsync(userId, key!, () => ReferenceEquals(GetPending(userId), link), cancellationToken).ConfigureAwait(false))
+                    if (!await _sync.LinkAsync(userId, siteUrl, key!, () => ReferenceEquals(GetPending(userId), link), cancellationToken).ConfigureAwait(false))
                     {
                         return;
                     }

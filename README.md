@@ -35,7 +35,7 @@ Anyone on your server can vote on isitaholidaymovie.com from any Jellyfin app, b
 
 Adding a movie to the other playlist changes the vote, and taking it out takes the vote back. Deleting a movie from your library, or a whole voting playlist, doesn't take back any votes. Votes are sent every 15 minutes; to send them now, run **Send votes** under Scheduled Tasks.
 
-The playlists appear when a holiday's season starts and go away a week after the holiday. The votes stay on the site. People can unlink on the same page, or on their profile on the site, and you can unlink anyone in the settings. If a link stops working, votes that weren't sent yet wait up to 30 days after the season for the person to link again.
+The playlists appear when a holiday's season starts and go away a week after the holiday. The votes stay on the site. People can unlink on the same page, or on their profile on the site, and you can unlink anyone in the settings. People's keys only ever go to the site they came from, so if you change the Site setting, votes wait until it's changed back. If a link stops working, votes that weren't sent yet wait up to 30 days after the season for the person to link again.
 
 ## What it sends
 

@@ -53,7 +53,29 @@ public class SiteVoteClientTests
     [InlineData(500, "Failed")]
     [InlineData(503, "Failed")]
     public async Task ReadsVoteReplies(int status, string expected) =>
-        Assert.Equal(expected, (await new SiteVoteClient(new Handler((HttpStatusCode)status, "{}")).CastAsync(Site, "k", "1", "c", true, CancellationToken.None)).ToString());
+        Assert.Equal(expected, (await new SiteVoteClient(new Handler((HttpStatusCode)status, """{"error":"No"}""")).CastAsync(Site, "k", "1", "c", true, CancellationToken.None)).ToString());
+
+    [Theory]
+    [InlineData(400, "{}")]
+    [InlineData(401, "Sign in to the proxy")]
+    [InlineData(403, "<html>Blocked</html>")]
+    [InlineData(403, "")]
+    [InlineData(404, "<html>Not found</html>")]
+    [InlineData(404, "[]")]
+    public async Task RefusalsThatArentTheApisAreTriedAgain(int status, string body) =>
+        Assert.Equal(VoteResult.Failed, await new SiteVoteClient(new Handler((HttpStatusCode)status, body)).CastAsync(Site, "k", "1", "c", true, CancellationToken.None));
+
+    [Theory]
+    [InlineData("https://example.test", "https://example.test/", true)]
+    [InlineData("https://example.test", "https://www.example.test", true)]
+    [InlineData("http://example.test", "https://example.test", true)]
+    [InlineData("https://example.test", "http://example.test", false)]
+    [InlineData("https://example.test", "https://elsewhere.test", false)]
+    [InlineData("http://127.0.0.1:3000", "http://127.0.0.1:3001", false)]
+    [InlineData("", "https://example.test", false)]
+    [InlineData("https://example.test", "nonsense", false)]
+    public void KeysOnlyGoToTheSiteTheyreFrom(string keySite, string siteUrl, bool expected) =>
+        Assert.Equal(expected, SiteVoteClient.IsKeyFor(keySite, siteUrl));
 
     [Theory]
     [InlineData(200, """{"status":"approved","key":"iiahm_usr_x"}""", "Approved", "iiahm_usr_x")]

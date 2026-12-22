@@ -20,10 +20,10 @@ public class BallotRulesTests
     private static HolidayInfo FromSite(string? next, string value = "christmas") => new() { Value = value, Slug = value, Label = "Christmas", NextDate = next };
 
     private static Dictionary<string, SentVote> Sent(string id, bool agree, Guid item, bool rejected = false, bool resend = false) =>
-        new() { [id] = new SentVote { Agree = agree, ItemId = item, Rejected = rejected, Resend = resend } };
+        new() { [id] = new SentVote { Agree = agree, ItemId = item, RejectedAt = rejected ? DateTime.UtcNow : null, Resend = resend } };
 
-    private static List<VoteChange> Plan(BallotItem[] yes, BallotItem[] no, Dictionary<string, SentVote>? sent = null, bool inLibrary = true, bool noIsNewer = false) =>
-        BallotRules.Plan(yes, no, sent ?? [], _ => inLibrary, noIsNewer);
+    private static List<VoteChange> Plan(BallotItem[] yes, BallotItem[] no, Dictionary<string, SentVote>? sent = null, bool inLibrary = true, bool? noIsNewer = null) =>
+        BallotRules.Plan(yes, no, sent ?? [], _ => inLibrary, (_, _) => noIsNewer);
 
     [Theory]
     [InlineData("Christmas", "🎄", true, "🎄 Vote: a Christmas movie")]
@@ -91,7 +91,7 @@ public class BallotRulesTests
     [InlineData(false)]
     public void AddingToTheOtherPlaylistChangesTheVote(bool before)
     {
-        var change = Assert.Single(Plan([new(_a, "1")], [new(_a, "1")], Sent("1", before, _a), noIsNewer: !before));
+        var change = Assert.Single(Plan([new(_a, "1")], [new(_a, "1")], Sent("1", before, _a)));
         Assert.Equal(new VoteChange(VoteChangeKind.Cast, "1", !before, _a, true), change);
     }
 
@@ -103,6 +103,39 @@ public class BallotRulesTests
         var change = Assert.Single(Plan([new(_a, "1")], [new(_a, "1")], noIsNewer: noIsNewer));
         Assert.Equal(!noIsNewer, change.Agree);
         Assert.True(change.RemoveFromOther);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void ChangingTheirMindTwiceKeepsTheLastAnswer(bool before)
+    {
+        // Moved to the other playlist, then added back to the first
+        var change = Assert.Single(Plan([new(_a, "1")], [new(_a, "1")], Sent("1", before, _a), noIsNewer: !before));
+        Assert.Equal(new VoteChange(VoteChangeKind.Cast, "1", before, _a, true), change);
+    }
+
+    [Theory]
+    [InlineData(true, 1, true, 2, true)]
+    [InlineData(true, 2, true, 1, false)]
+    [InlineData(false, 1, true, 2, true)] // others were added to yes after it, but all before no's last
+    [InlineData(true, 2, false, 1, false)]
+    [InlineData(false, 2, true, 1, null)] // yes got another movie since: can't tell
+    [InlineData(true, 1, false, 2, null)]
+    [InlineData(true, null, true, 1, null)]
+    public void TellsWhichPlaylistAMovieWasAddedToLast(bool lastInYes, int? yesAdded, bool lastInNo, int? noAdded, bool? expected)
+    {
+        static DateTime? At(int? minute) => minute is int m ? new DateTime(2026, 12, 20, 12, m, 0, DateTimeKind.Utc) : null;
+        Assert.Equal(expected, BallotRules.NoIsNewer(lastInYes, At(yesAdded), lastInNo, At(noAdded)));
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("soon")]
+    public void KeepsTheKnownDateWhenTheSiteStopsGivingOne(string? next)
+    {
+        var known = new Dictionary<string, HolidaySeason> { ["christmas"] = Season() };
+        Assert.Equal(Day("2026-12-25"), BallotRules.UpdateSeasons(known, [FromSite(next)], Day("2026-12-20"))["christmas"].Date);
     }
 
     [Fact]

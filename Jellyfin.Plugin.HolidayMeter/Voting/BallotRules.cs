@@ -57,9 +57,26 @@ internal static class BallotRules
             {
                 seasons[h.Value] = new HolidaySeason(h.Value, h.Slug, h.Label, h.Emoji, next);
             }
+            else if (old is not null)
+            {
+                // Still listed but without a date it can use: the last one known is better than closing the playlists
+                seasons[h.Value] = old;
+            }
         }
 
         return seasons;
+    }
+
+    // Whether a movie in both playlists was added to the no playlist last, or null when that can't be told. Jellyfin adds
+    // movies at the end and keeps only when each playlist last got one, so that time is the movie's own if it's at the end.
+    public static bool? NoIsNewer(bool lastInYes, DateTime? yesAdded, bool lastInNo, DateTime? noAdded)
+    {
+        if (lastInNo && noAdded > yesAdded)
+        {
+            return true;
+        }
+
+        return lastInYes && yesAdded > noAdded ? false : null;
     }
 
     // What to tell the site, given what's in the two playlists now and what it was told before.
@@ -68,7 +85,7 @@ internal static class BallotRules
         IReadOnlyCollection<BallotItem> no,
         IReadOnlyDictionary<string, SentVote> sent,
         Func<Guid, bool> inLibrary,
-        bool noIsNewer)
+        Func<Guid, Guid, bool?> noIsNewer)
     {
         // The library can hold two copies of a movie; they're one vote
         static Dictionary<string, Guid> ByMovie(IEnumerable<BallotItem> items) =>
@@ -84,12 +101,13 @@ internal static class BallotRules
         foreach (var id in yesMovies.Keys.Union(noMovies.Keys, StringComparer.Ordinal))
         {
             var before = sent.GetValueOrDefault(id);
-            var inBoth = yesMovies.ContainsKey(id) && noMovies.ContainsKey(id);
-            // In both, the one it wasn't in before is the latest answer
-            var agree = inBoth ? !(before?.Agree ?? noIsNewer) : yesMovies.ContainsKey(id);
+            var inYes = yesMovies.TryGetValue(id, out var yesItem);
+            var inBoth = noMovies.TryGetValue(id, out var noItem) && inYes;
+            // In both, the one it was added to last is the answer; if that can't be told, the one it wasn't in before
+            var agree = inBoth ? !(noIsNewer(yesItem, noItem) ?? before?.Agree ?? false) : inYes;
             if (inBoth || before is null || before.Agree != agree || before.Resend)
             {
-                changes.Add(new VoteChange(VoteChangeKind.Cast, id, agree, (agree ? yesMovies : noMovies)[id], inBoth));
+                changes.Add(new VoteChange(VoteChangeKind.Cast, id, agree, agree ? yesItem : noItem, inBoth));
             }
         }
 
@@ -102,7 +120,7 @@ internal static class BallotRules
             }
 
             // A movie deleted from the library leaves its playlists too, but nobody took the vote back
-            var takenBack = !vote.Rejected && inLibrary(vote.ItemId);
+            var takenBack = vote.RejectedAt is null && inLibrary(vote.ItemId);
             changes.Add(new VoteChange(takenBack ? VoteChangeKind.TakeBack : VoteChangeKind.Forget, id, vote.Agree, vote.ItemId, false));
         }
 
