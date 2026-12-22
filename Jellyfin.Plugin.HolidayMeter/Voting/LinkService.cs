@@ -55,8 +55,11 @@ public sealed class LinkService : IDisposable
     // Gets the link someone has started, if any.
     internal PendingLink? GetPending(Guid userId) => _pending.GetValueOrDefault(userId);
 
-    // Forgets a link someone started, as when it's done or they unlink.
-    internal void Clear(Guid userId) => _pending.TryRemove(userId, out _);
+    // Unlinks someone, and cancels a link they started. Cancelled under the vote store's lock, so an approval that arrives
+    // at the same moment either comes first and is removed, or finds itself cancelled.
+    internal Task<UnlinkResult> UnlinkAsync(Guid userId, bool force) =>
+        // Not cancelled if they leave the page: half an unlink would leave playlists behind
+        _sync.UnlinkAsync(userId, force, () => _pending.TryRemove(userId, out _), CancellationToken.None);
 
     // Gets a code for someone, the same one until it's used or expires.
     internal async Task<PendingLink> StartAsync(Guid userId, CancellationToken cancellationToken)
@@ -118,7 +121,11 @@ public sealed class LinkService : IDisposable
 
                 if (result == LinkPoll.Approved)
                 {
-                    await _sync.LinkAsync(userId, key!, cancellationToken).ConfigureAwait(false);
+                    if (!await _sync.LinkAsync(userId, key!, () => ReferenceEquals(GetPending(userId), link), cancellationToken).ConfigureAwait(false))
+                    {
+                        return;
+                    }
+
                     _pending.TryRemove(userId, out _);
                     _logger.LogInformation("A Jellyfin user linked their Is It a Holiday Movie? account");
                     return;

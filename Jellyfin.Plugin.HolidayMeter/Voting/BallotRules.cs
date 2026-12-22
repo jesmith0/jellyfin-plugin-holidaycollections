@@ -16,6 +16,11 @@ internal static class BallotRules
     /// </summary>
     public const int DaysAfter = 7;
 
+    /// <summary>
+    /// How long votes that couldn't be sent wait after the season, so the person can link again and send them.
+    /// </summary>
+    public const int DaysToKeepUnsent = 30;
+
     // The site's limit, counted as JavaScript does, which is how .NET counts too
     private const int MaxLabelLength = 60;
 
@@ -42,7 +47,8 @@ internal static class BallotRules
         foreach (var h in fromSite.Where(h => !h.Generic))
         {
             var old = known.GetValueOrDefault(h.Value);
-            var inLastWeek = old is not null && old.Date < today && today.DayNumber <= old.Date.DayNumber + DaysAfter;
+            // From the day itself: the site's clock can be hours ahead, and already on next year's date that evening
+            var inLastWeek = old is not null && old.Date <= today && today.DayNumber <= old.Date.DayNumber + DaysAfter;
             if (inLastWeek)
             {
                 seasons[h.Value] = new HolidaySeason(h.Value, h.Slug, h.Label, h.Emoji, old!.Date);
@@ -101,6 +107,23 @@ internal static class BallotRules
         }
 
         return changes;
+    }
+
+    // The movies a deleted playlist held, going by the votes sent from it.
+    public static List<BallotItem> Remembered(IReadOnlyDictionary<string, SentVote> sent, bool agree) =>
+        sent.Where(v => v.Value.Agree == agree).Select(v => new BallotItem(v.Value.ItemId, v.Key)).ToList();
+
+    // Stops tracking votes whose movies aren't in the playlist that was made again for them.
+    public static void ForgetMissing(IDictionary<string, SentVote> sent, bool agree, IReadOnlyCollection<BallotItem> items)
+    {
+        var missing = sent
+            .Where(v => v.Value.Agree == agree && !items.Any(i => i.ItemId.Equals(v.Value.ItemId) || string.Equals(i.TmdbId, v.Key, StringComparison.Ordinal)))
+            .Select(v => v.Key)
+            .ToList();
+        foreach (var id in missing)
+        {
+            sent.Remove(id);
+        }
     }
 
     // The name the link has on the site, such as "Jellyfin · Sam on living-room", cut to the site's limit.

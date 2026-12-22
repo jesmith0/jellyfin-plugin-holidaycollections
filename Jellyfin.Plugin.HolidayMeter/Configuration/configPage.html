@@ -242,7 +242,17 @@
                             Dashboard.confirm('Their voting playlists go away. The votes they cast stay on the site.', 'Unlink ' + voter.userName + '?', function (yes) {
                                 if (!yes) return;
                                 unlink.disabled = true;
-                                ApiClient.ajax({ type: 'DELETE', url: ApiClient.getUrl('HolidayMeter/Voters/' + voter.userId) }).then(hmLoadVoters, hmLoadVoters);
+                                var url = ApiClient.getUrl('HolidayMeter/Voters/' + voter.userId);
+                                ApiClient.ajax({ type: 'DELETE', url: url }).then(hmLoadVoters, function (response) {
+                                    if (!response || response.status !== 409) return hmLoadVoters();
+                                    // Some of their votes couldn't be sent, so ask before losing them
+                                    return response.json().then(function (left) {
+                                        Dashboard.confirm((left.unsent === 1 ? '1 of their votes hasn\'t' : left.unsent + ' of their votes haven\'t') + ' reached the site yet and would be lost.', 'Unlink ' + voter.userName + ' anyway?', function (sure) {
+                                            if (!sure) return hmLoadVoters();
+                                            ApiClient.ajax({ type: 'DELETE', url: url + '?force=true' }).then(hmLoadVoters, hmLoadVoters);
+                                        });
+                                    });
+                                });
                             });
                         });
                         row.append(name, state, unlink);

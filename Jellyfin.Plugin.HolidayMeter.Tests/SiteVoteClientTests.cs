@@ -27,6 +27,24 @@ public class SiteVoteClientTests
     }
 
     [Theory]
+    [InlineData("https://www.example.test", "https://example.test/x", "https://example.test/x")]
+    [InlineData("http://example.test", "https://example.test/x", "https://example.test/x")]
+    [InlineData("https://example.test", "/x", "https://example.test/x")]
+    [InlineData("https://example.test", "https://elsewhere.test/x", null)]
+    [InlineData("https://example.test", "http://example.test/x", null)]
+    public async Task KeepsTheKeyWhenTheSameSiteRedirects(string site, string location, string? sentTo)
+    {
+        var handler = new Handler(HttpStatusCode.OK, "{}") { Redirect = location };
+        var result = await new SiteVoteClient(handler).CastAsync(site, "key", "562", "christmas", true, CancellationToken.None);
+        Assert.Equal(sentTo is null ? VoteResult.Failed : VoteResult.Saved, result);
+        Assert.Equal(sentTo is null ? 1 : 2, handler.Count);
+        if (sentTo is not null)
+        {
+            Assert.Equal($"PUT {sentTo} Bearer key {{\"holiday\":\"christmas\",\"agree\":true}}", handler.Last);
+        }
+    }
+
+    [Theory]
     [InlineData(400, "MovieRefused")]
     [InlineData(401, "KeyRefused")]
     [InlineData(403, "KeyRefused")]
@@ -96,12 +114,23 @@ public class SiteVoteClientTests
     {
         public string? Last { get; private set; }
 
+        public int Count { get; private set; }
+
+        public string? Redirect { get; init; }
+
         public HttpClient CreateClient(string name) => new(this, disposeHandler: false);
 
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
             var sent = request.Content is null ? string.Empty : await request.Content.ReadAsStringAsync(cancellationToken);
             Last = $"{request.Method} {request.RequestUri} {request.Headers.Authorization} {sent}";
+            if (++Count == 1 && Redirect is not null)
+            {
+                var redirect = new HttpResponseMessage(HttpStatusCode.PermanentRedirect);
+                redirect.Headers.Location = new Uri(Redirect, UriKind.RelativeOrAbsolute);
+                return redirect;
+            }
+
             return new HttpResponseMessage(status) { Content = new StringContent(body, Encoding.UTF8, "application/json") };
         }
     }

@@ -97,18 +97,6 @@ public class HolidayRulesTests
         Assert.Equal("Seasonal: Christmas & Hanukkah", HolidayRules.CollectionName([christmas, hanukkah]));
     }
 
-    [Theory]
-    [InlineData("Seasonal: Christmas", true)]
-    [InlineData("Seasonal: Christmas & Hanukkah", true)]
-    [InlineData("Seasonal: ", false)]
-    [InlineData("seasonal: Christmas", false)]
-    [InlineData("Christmas favourites", false)]
-    [InlineData(null, false)]
-    public void RecognisesSeasonCollectionNames(string? name, bool expected)
-    {
-        Assert.Equal(expected, HolidayRules.IsSeasonCollectionName(name));
-    }
-
     private static HolidayMovie Shaped(int? visuals, int? themes, int? vibe)
     {
         var axes = new Dictionary<string, HolidayAxis>();

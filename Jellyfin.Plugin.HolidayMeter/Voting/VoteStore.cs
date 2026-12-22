@@ -9,7 +9,8 @@ namespace Jellyfin.Plugin.HolidayMeter.Voting;
 
 /// <summary>
 /// Keeps <see cref="VoteState"/> in the plugin's data folder. It holds people's keys, so it's kept out of the plugin's
-/// settings, which the dashboard shows to admins, and only the server's own account can read the file.
+/// settings, which the dashboard shows to admins. On Linux and macOS only the server's own account can read the file; on
+/// Windows it's as private as the rest of Jellyfin's data folder.
 /// </summary>
 public sealed class VoteStore : IDisposable
 {

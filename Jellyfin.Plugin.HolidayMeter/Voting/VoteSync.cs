@@ -109,8 +109,7 @@ public sealed class VoteSync
         }
         finally
         {
-            await _store.SaveAsync().ConfigureAwait(false);
-            _store.Lock.Release();
+            await SaveAndReleaseAsync().ConfigureAwait(false);
         }
     }
 
@@ -129,13 +128,18 @@ public sealed class VoteSync
         }
     }
 
-    // Saves a new link and makes its playlists.
-    internal async Task LinkAsync(Guid userId, string key, CancellationToken cancellationToken)
+    // Saves a new link and makes its playlists, unless they were unlinked while the site was being asked.
+    internal async Task<bool> LinkAsync(Guid userId, string key, Func<bool> stillWanted, CancellationToken cancellationToken)
     {
         await _store.Lock.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
             var state = await _store.GetAsync(cancellationToken).ConfigureAwait(false);
+            if (!stillWanted())
+            {
+                return false;
+            }
+
             // Linking again keeps the playlists. It may be to another account, so every vote is sent again.
             var ballots = state.Users.TryGetValue(userId, out var before) ? before.Ballots : [];
             foreach (var vote in ballots.Values.SelectMany(b => b.Sent.Values))
@@ -148,41 +152,84 @@ public sealed class VoteSync
             await _store.SaveAsync().ConfigureAwait(false);
             await RefreshSeasonsAsync(state, cancellationToken).ConfigureAwait(false);
             await SyncUserAsync(state, userId, cancellationToken).ConfigureAwait(false);
+            return true;
         }
         finally
         {
-            await _store.SaveAsync().ConfigureAwait(false);
-            _store.Lock.Release();
+            await SaveAndReleaseAsync().ConfigureAwait(false);
         }
     }
 
-    // Forgets someone's link and removes their voting playlists. Their votes stay on the site.
-    internal async Task<bool> UnlinkAsync(Guid userId, CancellationToken cancellationToken)
+    // Forgets someone's link and removes their voting playlists. Their votes stay on the site. Unless forced, it first
+    // sends what's waiting, and stops if some of it can't be sent, so they can choose. The callback runs just before the
+    // link is removed, or when there was none.
+    internal async Task<UnlinkResult> UnlinkAsync(Guid userId, bool force, Action beforeRemoving, CancellationToken cancellationToken)
     {
         await _store.Lock.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
             var state = await _store.GetAsync(cancellationToken).ConfigureAwait(false);
-            if (!state.Users.ContainsKey(userId))
+            if (!state.Users.TryGetValue(userId, out var user))
             {
-                return false;
+                beforeRemoving();
+                return new UnlinkResult(false, 0);
             }
 
-            // Votes added since the last run still count
-            await SyncUserAsync(state, userId, cancellationToken).ConfigureAwait(false);
-            if (state.Users.TryRemove(userId, out var user))
+            if (!force)
             {
-                foreach (var ballot in user.Ballots.Values)
+                var unsent = 0;
+                foreach (var (value, ballot) in user.Ballots)
                 {
-                    await DeletePlaylistsAsync(userId, ballot).ConfigureAwait(false);
+                    try
+                    {
+                        unsent += await SendAndCountAsync(state, userId, user, value, ballot, cancellationToken).ConfigureAwait(false);
+                    }
+                    catch (Exception ex) when (ex is not OperationCanceledException)
+                    {
+                        // A playlist Jellyfin can't read or change must not stop someone from unlinking
+                        _logger.LogError(ex, "Holiday Meter couldn't send the last votes of user {User}", userId);
+                    }
+                }
+
+                if (unsent > 0)
+                {
+                    return new UnlinkResult(true, unsent);
                 }
             }
 
-            return true;
+            beforeRemoving();
+            state.Users.TryRemove(userId, out _);
+            // The key goes first, whatever happens to the playlists
+            await _store.SaveAsync().ConfigureAwait(false);
+            foreach (var ballot in user.Ballots.Values)
+            {
+                try
+                {
+                    await DeletePlaylistsAsync(userId, ballot).ConfigureAwait(false);
+                }
+                catch (Exception ex) when (ex is not OperationCanceledException)
+                {
+                    _logger.LogError(ex, "Holiday Meter unlinked user {User} but couldn't delete their voting playlists", userId);
+                }
+            }
+
+            return new UnlinkResult(true, 0);
         }
         finally
         {
+            await SaveAndReleaseAsync().ConfigureAwait(false);
+        }
+    }
+
+    // A failed save, as on a full disk, must not keep the lock: every later run would wait for it forever
+    private async Task SaveAndReleaseAsync()
+    {
+        try
+        {
             await _store.SaveAsync().ConfigureAwait(false);
+        }
+        finally
+        {
             _store.Lock.Release();
         }
     }
@@ -243,25 +290,37 @@ public sealed class VoteSync
         // Votes first, so changes made on the last day are sent before the playlists go away
         foreach (var (value, ballot) in user.Ballots.ToList())
         {
-            var sent = !state.Seasons.TryGetValue(value, out var season)
-                || user.Broken
-                || await SendVotesAsync(userId, user, ballot, season, cancellationToken).ConfigureAwait(false);
-            if (!open.ContainsKey(value) && sent)
+            var unsent = await SendAndCountAsync(state, userId, user, value, ballot, cancellationToken).ConfigureAwait(false);
+            if (open.ContainsKey(value))
+            {
+                ballot.ClosedOn = null;
+                continue;
+            }
+
+            // Votes that can't be sent, as when the key was revoked, wait a while for the person to link again
+            ballot.ClosedOn ??= Today;
+            if (unsent == 0 || Today.DayNumber > ballot.ClosedOn.Value.DayNumber + BallotRules.DaysToKeepUnsent)
             {
                 await DeletePlaylistsAsync(userId, ballot).ConfigureAwait(false);
                 user.Ballots.Remove(value);
             }
         }
 
+        // Revoking the key on the site is also a way to stop voting, so no playlists are made until they link again
+        if (user.Broken)
+        {
+            return;
+        }
+
         foreach (var season in open.Values)
         {
             var isNew = !user.Ballots.TryGetValue(season.Value, out var ballot);
             ballot ??= new Ballot();
-            ballot.YesPlaylistId = await EnsurePlaylistAsync(userId, ballot, season, true).ConfigureAwait(false);
-            // Recorded as soon as one exists, so a failure making the other can't orphan it
+            // Recorded before the playlists exist, so a failure making one can't orphan the other
             user.Ballots[season.Value] = ballot;
-            ballot.NoPlaylistId = await EnsurePlaylistAsync(userId, ballot, season, false).ConfigureAwait(false);
-            if (isNew && !user.Broken)
+            await EnsurePlaylistAsync(userId, ballot, season, true).ConfigureAwait(false);
+            await EnsurePlaylistAsync(userId, ballot, season, false).ConfigureAwait(false);
+            if (isNew)
             {
                 // A playlist found again after its record was lost can already hold votes
                 await SendVotesAsync(userId, user, ballot, season, cancellationToken).ConfigureAwait(false);
@@ -269,23 +328,40 @@ public sealed class VoteSync
         }
     }
 
-    // Sends what changed in one holiday's playlists. False when some of it still has to be sent.
-    private async Task<bool> SendVotesAsync(Guid userId, LinkedUser user, Ballot ballot, HolidaySeason season, CancellationToken cancellationToken)
+    // Sends one holiday's changes if the link works, and says how many are still waiting.
+    private async Task<int> SendAndCountAsync(VoteState state, Guid userId, LinkedUser user, string holiday, Ballot ballot, CancellationToken cancellationToken)
     {
-        // A deleted playlist isn't a vote taken back. It's made again below, with its votes in it.
-        if (FindPlaylist(ballot.YesPlaylistId, userId) is not { } yes || FindPlaylist(ballot.NoPlaylistId, userId) is not { } no)
+        // A holiday the site dropped takes no votes
+        if (!state.Seasons.TryGetValue(holiday, out var season))
         {
-            return true;
+            return 0;
         }
 
-        var changes = BallotRules.Plan(
-            MoviesIn(yes),
-            MoviesIn(no),
+        if (!user.Broken)
+        {
+            await SendVotesAsync(userId, user, ballot, season, cancellationToken).ConfigureAwait(false);
+        }
+
+        return PlanFor(ballot, FindPlaylist(ballot.YesPlaylistId, userId), FindPlaylist(ballot.NoPlaylistId, userId))
+            .Count(c => c.Kind != VoteChangeKind.Forget);
+    }
+
+    // A deleted playlist isn't a vote taken back: it counts as still holding the votes sent from it, until it's remade.
+    private List<VoteChange> PlanFor(Ballot ballot, Playlist? yes, Playlist? no) =>
+        BallotRules.Plan(
+            yes is null ? BallotRules.Remembered(ballot.Sent, true) : MoviesIn(yes),
+            no is null ? BallotRules.Remembered(ballot.Sent, false) : MoviesIn(no),
             ballot.Sent,
             id => _libraryManager.GetItemById(id) is not null,
-            no.DateLastSaved > yes.DateLastSaved);
+            no?.DateLastSaved > yes?.DateLastSaved);
+
+    // Sends what changed in one holiday's playlists, until the site stops taking votes.
+    private async Task SendVotesAsync(Guid userId, LinkedUser user, Ballot ballot, HolidaySeason season, CancellationToken cancellationToken)
+    {
+        var yes = FindPlaylist(ballot.YesPlaylistId, userId);
+        var no = FindPlaylist(ballot.NoPlaylistId, userId);
+        var changes = PlanFor(ballot, yes, no);
         var failures = 0;
-        var complete = true;
         foreach (var change in changes)
         {
             cancellationToken.ThrowIfCancellationRequested();
@@ -295,10 +371,10 @@ public sealed class VoteSync
                 continue;
             }
 
-            if (change.RemoveFromOther)
+            if (change.RemoveFromOther && (change.Agree ? no : yes) is { } other)
             {
                 // Before voting: if it stayed in both, the next run would take the old answer for the new one
-                await RemoveAsync(change.Agree ? no : yes, change.TmdbId).ConfigureAwait(false);
+                await RemoveAsync(other, change.TmdbId).ConfigureAwait(false);
             }
 
             VoteResult result;
@@ -311,7 +387,7 @@ public sealed class VoteSync
             catch (Exception ex) when (IsSiteProblem(ex, cancellationToken))
             {
                 _logger.LogWarning(ex, "Holiday Meter couldn't reach the site to send a vote, and will try again");
-                return false;
+                return;
             }
 
             switch (result)
@@ -328,23 +404,20 @@ public sealed class VoteSync
                 case VoteResult.KeyRefused:
                     user.Broken = true;
                     _logger.LogWarning("The site no longer accepts a linked account's key, so its votes aren't being sent. They can link again on the Holiday Meter link page.");
-                    return false;
+                    return;
                 case VoteResult.TooMany:
                     _logger.LogInformation("Holiday Meter reached the site's limit for votes at once, and will send the rest next time");
-                    return false;
+                    return;
                 default:
-                    complete = false;
                     if (++failures >= MaxFailuresInARow)
                     {
                         _logger.LogWarning("The site couldn't save votes, so Holiday Meter will try again next time");
-                        return false;
+                        return;
                     }
 
                     break;
             }
         }
-
-        return complete;
     }
 
     // Null when it was deleted or never made. Jellyfin makes a playlist's id from its folder's name, so after someone
@@ -361,31 +434,42 @@ public sealed class VoteSync
         await _playlistManager.RemoveItemFromPlaylistAsync(playlist.Id.ToString("N"), entries).ConfigureAwait(false);
     }
 
-    private async Task<Guid> EnsurePlaylistAsync(Guid userId, Ballot ballot, HolidaySeason season, bool agree)
+    private async Task EnsurePlaylistAsync(Guid userId, Ballot ballot, HolidaySeason season, bool agree)
     {
-        var id = agree ? ballot.YesPlaylistId : ballot.NoPlaylistId;
-        if (FindPlaylist(id, userId) is not null)
+        if (FindPlaylist(ballot.PlaylistId(agree), userId) is not null)
         {
-            return id;
+            return;
         }
+
+        // Saved as missing first. The new one can have the old one's id, so if the server stopped before its movies were
+        // added, the next run would take them for votes taken back.
+        ballot.SetPlaylistId(agree, Guid.Empty);
+        await _store.SaveAsync().ConfigureAwait(false);
 
         var name = BallotRules.PlaylistName(season, agree);
-        var found = _playlistManager.GetPlaylists(userId).FirstOrDefault(p => p.OwnerUserId.Equals(userId) && string.Equals(p.Name, name, StringComparison.Ordinal));
-        if (found is not null)
+        var id = _playlistManager.GetPlaylists(userId)
+            .FirstOrDefault(p => p.OwnerUserId.Equals(userId) && string.Equals(p.Name, name, StringComparison.Ordinal))?.Id;
+        if (id is null)
         {
-            return found.Id;
+            var created = await _playlistManager.CreatePlaylist(new PlaylistCreationRequest
+            {
+                Name = name,
+                UserId = userId,
+                MediaType = MediaType.Video,
+                Public = false,
+                // Empty the first time; if someone deleted the playlist, the votes they still have
+                ItemIdList = ballot.Sent.Values.Where(v => v.Agree == agree && _libraryManager.GetItemById(v.ItemId) is not null).Select(v => v.ItemId).ToList(),
+            }).ConfigureAwait(false);
+            id = Guid.Parse(created.Id);
         }
 
-        var created = await _playlistManager.CreatePlaylist(new PlaylistCreationRequest
+        // Jellyfin leaves out movies they no longer have access to. Those votes stay on the site, untracked.
+        if (FindPlaylist(id.Value, userId) is { } playlist)
         {
-            Name = name,
-            UserId = userId,
-            MediaType = MediaType.Video,
-            Public = false,
-            // Empty the first time; if someone deleted the playlist, the votes they still have
-            ItemIdList = ballot.Sent.Values.Where(v => v.Agree == agree && _libraryManager.GetItemById(v.ItemId) is not null).Select(v => v.ItemId).ToList(),
-        }).ConfigureAwait(false);
-        return Guid.Parse(created.Id);
+            BallotRules.ForgetMissing(ballot.Sent, agree, MoviesIn(playlist));
+        }
+
+        ballot.SetPlaylistId(agree, id.Value);
     }
 
     private async Task DeletePlaylistsAsync(Guid userId, Ballot ballot)

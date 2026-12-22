@@ -58,6 +58,7 @@ button:disabled { opacity: .6; cursor: default; }
         if (!key) return Promise.resolve({ state: 'signedout' });
         return fetch(base + path, { method: method, cache: 'no-store', headers: { Authorization: 'MediaBrowser Token="' + key + '"' } }).then(function (r) {
             if (r.status === 401 || r.status === 403) return { state: 'signedout' };
+            if (r.status === 409) return r.json();
             if (!r.ok) throw new Error(r.status === 502 ? "Couldn't reach isitaholidaymovie.com. Try again in a minute." : 'Something went wrong. Try again.');
             return r.status === 204 ? null : r.json();
         });
@@ -111,15 +112,31 @@ button:disabled { opacity: .6; cursor: default; }
         return run(function () { return call('POST', '/Start').then(render); });
     }
 
-    function unlink() {
-        return run(function () { return call('DELETE', '').then(function () { return call('GET', '/Status'); }).then(render); });
+    function unlink(force) {
+        return run(function () {
+            return call('DELETE', force ? '?force=true' : '').then(function (r) {
+                if (r && r.unsent) return askUnsent(r.unsent);
+                return call('GET', '/Status').then(render);
+            });
+        });
+    }
+
+    function askUnsent(count) {
+        var one = count === 1;
+        show(one ? '1 vote hasn’t been sent' : count + ' votes haven’t been sent', [
+            el('p', (one ? 'It hasn’t' : 'They haven’t') + ' reached isitaholidaymovie.com yet. If you unlink now, ' + (one ? 'it’s' : 'they’re') + ' lost. If you stay linked, Jellyfin keeps trying every 15 minutes, as long as your link works.'),
+            row(button('Keep it linked', 'main', refresh), button('Unlink anyway', '', function () { unlink(true); }))
+        ]);
     }
 
     function render(s) {
         // Drawn again only when something changed, so a refresh never takes the focus away
+        confirming = false;
         var now = JSON.stringify(s);
         if (now === shown) return;
         shown = now;
+        // A link that stopped working can be given up too
+        function actions(first) { return s.relinking ? row(first, button('Unlink', '', confirmUnlink)) : row(first); }
         document.getElementById('who').hidden = !s.userName;
         document.getElementById('name').textContent = s.userName || '';
         if (s.state === 'signedout') {
@@ -148,15 +165,15 @@ button:disabled { opacity: .6; cursor: default; }
             show(s.relinking ? 'Link your account again' : 'Vote on holiday movies from your playlists', [
                 el('p', (s.relinking ? 'Your link stopped working, so your votes aren’t being sent. ' : 'Link your isitaholidaymovie.com account. ') + 'On the next page, check that you see this code:'),
                 el('p', s.code, 'code'),
-                row(link),
+                actions(link),
                 el('p', 'This page updates when you’re done. This server gets a key that can only vote, never your password. You can unlink here at any time.', 'small')
             ]);
         } else if (s.state === 'full') {
-            show('Your account has too many keys', [el('p', 'Revoke one under Integrations on your isitaholidaymovie.com profile, then try again.'), row(button('Try again', 'main', start))]);
+            show('Your account has too many keys', [el('p', 'Revoke one under Integrations on your isitaholidaymovie.com profile, then try again.'), actions(button('Try again', 'main', start))]);
         } else if (s.state === 'expired') {
-            show('That code stopped working', [el('p', 'It expired or was cancelled.'), row(button('Get a new code', 'main', start))]);
+            show('That code stopped working', [el('p', 'It expired or was cancelled.'), actions(button('Get a new code', 'main', start))]);
         } else {
-            show(s.relinking || s.state === 'broken' ? 'Link your account again' : 'Vote on holiday movies from your playlists', [el('p', 'Link your isitaholidaymovie.com account to vote from Jellyfin.'), row(button('Get a code', 'main', start))]);
+            show(s.relinking || s.state === 'broken' ? 'Link your account again' : 'Vote on holiday movies from your playlists', [el('p', 'Link your isitaholidaymovie.com account to vote from Jellyfin.'), actions(button('Get a code', 'main', start))]);
         }
     }
 
@@ -164,7 +181,7 @@ button:disabled { opacity: .6; cursor: default; }
         shown = '';
         show('Unlink your account?', [
             el('p', 'Your voting playlists go away and Jellyfin stops voting for you. The votes you’ve cast stay on the site.'),
-            row(button('Unlink', 'main', unlink), button('Keep it linked', '', refresh))
+            row(button('Unlink', 'main', function () { unlink(false); }), button('Keep it linked', '', refresh))
         ]);
         confirming = true;
     }

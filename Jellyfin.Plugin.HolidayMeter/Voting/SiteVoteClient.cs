@@ -16,6 +16,13 @@ namespace Jellyfin.Plugin.HolidayMeter.Voting;
 /// </summary>
 public sealed class SiteVoteClient
 {
+    /// <summary>
+    /// The HTTP client this uses, which must not follow redirects by itself: .NET drops the key when it does.
+    /// </summary>
+    internal const string ClientName = "HolidayMeterVotes";
+
+    private const int MaxRedirects = 3;
+
     private static readonly JsonSerializerOptions _jsonOptions = new(JsonSerializerDefaults.Web);
 
     private readonly IHttpClientFactory _httpClientFactory;
@@ -32,8 +39,7 @@ public sealed class SiteVoteClient
     // Asks the site for a code to link an account with.
     internal async Task<StartedLink> StartLinkAsync(string siteUrl, string label, CancellationToken cancellationToken)
     {
-        using var client = CreateClient();
-        using var response = await client.PostAsJsonAsync(Url(siteUrl, "link"), new { label }, _jsonOptions, cancellationToken).ConfigureAwait(false);
+        using var response = await SendAsync(HttpMethod.Post, Url(siteUrl, "link"), null, () => JsonContent.Create(new { label }, options: _jsonOptions), cancellationToken).ConfigureAwait(false);
         response.EnsureSuccessStatusCode();
         var link = await response.Content.ReadFromJsonAsync<StartedLink>(_jsonOptions, cancellationToken).ConfigureAwait(false);
         // The address becomes a link on a page, so it must be a web address
@@ -52,8 +58,7 @@ public sealed class SiteVoteClient
     // Asks whether a code was approved.
     internal async Task<(LinkPoll Result, string? Key)> PollLinkAsync(string siteUrl, string pollToken, CancellationToken cancellationToken)
     {
-        using var client = CreateClient();
-        using var response = await client.PostAsJsonAsync(Url(siteUrl, "link/poll"), new { poll_token = pollToken }, _jsonOptions, cancellationToken).ConfigureAwait(false);
+        using var response = await SendAsync(HttpMethod.Post, Url(siteUrl, "link/poll"), null, () => JsonContent.Create(new { poll_token = pollToken }, options: _jsonOptions), cancellationToken).ConfigureAwait(false);
         switch (response.StatusCode)
         {
             case HttpStatusCode.OK:
@@ -71,22 +76,52 @@ public sealed class SiteVoteClient
 
     // Casts or changes a vote.
     internal Task<VoteResult> CastAsync(string siteUrl, string key, string tmdbId, string slug, bool agree, CancellationToken cancellationToken) =>
-        SendAsync(HttpMethod.Put, Url(siteUrl, VotePath(tmdbId)), key, JsonContent.Create(new { holiday = slug, agree }, options: _jsonOptions), cancellationToken);
+        SendVoteAsync(HttpMethod.Put, Url(siteUrl, VotePath(tmdbId)), key, () => JsonContent.Create(new { holiday = slug, agree }, options: _jsonOptions), cancellationToken);
 
     // Takes a vote back.
     internal Task<VoteResult> TakeBackAsync(string siteUrl, string key, string tmdbId, string slug, CancellationToken cancellationToken) =>
-        SendAsync(HttpMethod.Delete, Url(siteUrl, VotePath(tmdbId) + "?holiday=" + Uri.EscapeDataString(slug)), key, null, cancellationToken);
+        SendVoteAsync(HttpMethod.Delete, Url(siteUrl, VotePath(tmdbId) + "?holiday=" + Uri.EscapeDataString(slug)), key, null, cancellationToken);
 
     private static string VotePath(string tmdbId) => $"movies/{Uri.EscapeDataString(tmdbId)}/vote";
 
     private static Uri Url(string siteUrl, string path) => new(siteUrl.TrimEnd('/') + "/api/v1/" + path);
 
-    private async Task<VoteResult> SendAsync(HttpMethod method, Uri url, string key, HttpContent? content, CancellationToken cancellationToken)
+    // Whether a redirect leads to the same site, with or without "www.", and doesn't give up HTTPS. Keys go nowhere else.
+    private static bool IsSameSite(Uri from, Uri to)
+    {
+        static string Host(Uri uri) => uri.Host.StartsWith("www.", StringComparison.OrdinalIgnoreCase) ? uri.Host[4..] : uri.Host;
+        return string.Equals(Host(from), Host(to), StringComparison.OrdinalIgnoreCase)
+            && (to.Scheme == Uri.UriSchemeHttps || (to.Scheme == Uri.UriSchemeHttp && from.Scheme == Uri.UriSchemeHttp));
+    }
+
+    private async Task<HttpResponseMessage> SendAsync(HttpMethod method, Uri url, string? key, Func<HttpContent>? content, CancellationToken cancellationToken)
     {
         using var client = CreateClient();
-        using var request = new HttpRequestMessage(method, url) { Content = content };
-        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", key);
-        using var response = await client.SendAsync(request, cancellationToken).ConfigureAwait(false);
+        for (var redirects = 0; ; redirects++)
+        {
+            using var request = new HttpRequestMessage(method, url) { Content = content?.Invoke() };
+            if (key is not null)
+            {
+                request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", key);
+            }
+
+            var response = await client.SendAsync(request, cancellationToken).ConfigureAwait(false);
+            if ((int)response.StatusCode is < 300 or > 399
+                || response.Headers.Location is not { } location
+                || redirects >= MaxRedirects
+                || !IsSameSite(url, new Uri(url, location)))
+            {
+                return response;
+            }
+
+            url = new Uri(url, location);
+            response.Dispose();
+        }
+    }
+
+    private async Task<VoteResult> SendVoteAsync(HttpMethod method, Uri url, string key, Func<HttpContent>? content, CancellationToken cancellationToken)
+    {
+        using var response = await SendAsync(method, url, key, content, cancellationToken).ConfigureAwait(false);
         return response.StatusCode switch
         {
             >= HttpStatusCode.OK and < HttpStatusCode.MultipleChoices => VoteResult.Saved,
@@ -99,7 +134,7 @@ public sealed class SiteVoteClient
 
     private HttpClient CreateClient()
     {
-        var client = _httpClientFactory.CreateClient();
+        var client = _httpClientFactory.CreateClient(ClientName);
         client.Timeout = TimeSpan.FromSeconds(30);
         client.DefaultRequestHeaders.UserAgent.ParseAdd("HolidayMeter/" + typeof(SiteVoteClient).Assembly.GetName().Version);
         return client;

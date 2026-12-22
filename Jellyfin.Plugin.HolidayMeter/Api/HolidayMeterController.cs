@@ -27,7 +27,6 @@ public class HolidayMeterController : ControllerBase
 {
     private readonly HolidayApiClient _api;
     private readonly VoteStore _store;
-    private readonly VoteSync _sync;
     private readonly LinkService _links;
     private readonly IUserManager _userManager;
     private readonly ILogger<HolidayMeterController> _logger;
@@ -37,15 +36,13 @@ public class HolidayMeterController : ControllerBase
     /// </summary>
     /// <param name="api">The holiday list client.</param>
     /// <param name="store">The record of links and votes.</param>
-    /// <param name="sync">The vote sync.</param>
     /// <param name="links">The link service.</param>
     /// <param name="userManager">The user manager.</param>
     /// <param name="logger">The logger.</param>
-    public HolidayMeterController(HolidayApiClient api, VoteStore store, VoteSync sync, LinkService links, IUserManager userManager, ILogger<HolidayMeterController> logger)
+    public HolidayMeterController(HolidayApiClient api, VoteStore store, LinkService links, IUserManager userManager, ILogger<HolidayMeterController> logger)
     {
         _api = api;
         _store = store;
-        _sync = sync;
         _links = links;
         _userManager = userManager;
         _logger = logger;
@@ -74,14 +71,21 @@ public class HolidayMeterController : ControllerBase
     /// Unlinks someone and removes their voting playlists. Their votes stay on the site.
     /// </summary>
     /// <param name="userId">The Jellyfin user.</param>
-    /// <returns>Nothing, or 404 when they aren't linked.</returns>
+    /// <param name="force">Whether to unlink even if votes are still waiting to be sent.</param>
+    /// <returns>Nothing, 404 when they aren't linked, or 409 with how many votes are still waiting.</returns>
     [HttpDelete("Voters/{userId}")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
-    public async Task<ActionResult> Unlink([FromRoute] Guid userId)
+    [ProducesResponseType(StatusCodes.Status409Conflict)]
+    public async Task<ActionResult> Unlink([FromRoute] Guid userId, [FromQuery] bool force = false)
     {
-        _links.Clear(userId);
-        return await _sync.UnlinkAsync(userId, CancellationToken.None).ConfigureAwait(false) ? NoContent() : NotFound();
+        var result = await _links.UnlinkAsync(userId, force).ConfigureAwait(false);
+        if (result.Unsent > 0)
+        {
+            return Conflict(new { unsent = result.Unsent });
+        }
+
+        return result.WasLinked ? NoContent() : NotFound();
     }
 
     /// <summary>

@@ -30,7 +30,6 @@ public class LinkController : ControllerBase
 {
     private readonly LinkService _links;
     private readonly VoteStore _store;
-    private readonly VoteSync _sync;
     private readonly IAuthorizationContext _authorization;
     private readonly IServerApplicationHost _host;
     private readonly ILogger<LinkController> _logger;
@@ -40,15 +39,13 @@ public class LinkController : ControllerBase
     /// </summary>
     /// <param name="links">The link service.</param>
     /// <param name="store">The record of links and votes.</param>
-    /// <param name="sync">The vote sync.</param>
     /// <param name="authorization">Tells who is asking.</param>
     /// <param name="host">The server.</param>
     /// <param name="logger">The logger.</param>
-    public LinkController(LinkService links, VoteStore store, VoteSync sync, IAuthorizationContext authorization, IServerApplicationHost host, ILogger<LinkController> logger)
+    public LinkController(LinkService links, VoteStore store, IAuthorizationContext authorization, IServerApplicationHost host, ILogger<LinkController> logger)
     {
         _links = links;
         _store = store;
-        _sync = sync;
         _authorization = authorization;
         _host = host;
         _logger = logger;
@@ -122,10 +119,12 @@ public class LinkController : ControllerBase
     /// <summary>
     /// Unlinks the signed-in user and removes their voting playlists. Their votes stay on the site.
     /// </summary>
-    /// <returns>Nothing.</returns>
+    /// <param name="force">Whether to unlink even if votes are still waiting to be sent.</param>
+    /// <returns>Nothing, or 409 with how many votes are still waiting.</returns>
     [HttpDelete]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
-    public async Task<ActionResult> Unlink()
+    [ProducesResponseType(StatusCodes.Status409Conflict)]
+    public async Task<ActionResult> Unlink([FromQuery] bool force = false)
     {
         var user = await GetUserAsync().ConfigureAwait(false);
         if (user is null)
@@ -133,10 +132,8 @@ public class LinkController : ControllerBase
             return Forbid();
         }
 
-        _links.Clear(user.Value.Id);
-        // Not cancelled if they leave the page: half an unlink would leave playlists behind
-        await _sync.UnlinkAsync(user.Value.Id, CancellationToken.None).ConfigureAwait(false);
-        return NoContent();
+        var result = await _links.UnlinkAsync(user.Value.Id, force).ConfigureAwait(false);
+        return result.Unsent > 0 ? Conflict(new { unsent = result.Unsent }) : NoContent();
     }
 
     // An API key belongs to the server rather than a person, so it has nobody to link

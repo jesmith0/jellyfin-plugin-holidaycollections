@@ -55,6 +55,14 @@ public class BallotRulesTests
     }
 
     [Fact]
+    public void KeepsTodaysHolidayWhenTheSiteIsAlreadyOnTomorrow()
+    {
+        // 8 PM on December 25 in New York is December 26 for the site
+        var known = new Dictionary<string, HolidaySeason> { ["christmas"] = Season() };
+        Assert.Equal(Day("2026-12-25"), BallotRules.UpdateSeasons(known, [FromSite("2027-12-25")], Day("2026-12-25"))["christmas"].Date);
+    }
+
+    [Fact]
     public void FollowsADateTheSiteCorrects()
     {
         var known = new Dictionary<string, HolidaySeason> { ["christmas"] = Season(date: "2026-12-24") };
@@ -135,6 +143,27 @@ public class BallotRulesTests
     [Fact]
     public void LinkingAgainSendsVotesAgain() =>
         Assert.Equal(VoteChangeKind.Cast, Assert.Single(Plan([new(_a, "1")], [], Sent("1", true, _a, resend: true))).Kind);
+
+    [Fact]
+    public void ADeletedPlaylistTakesNothingBackAndTheOtherStillVotes()
+    {
+        var sent = Sent("1", true, _a);
+        var change = Assert.Single(Plan([.. BallotRules.Remembered(sent, true)], [new(_b, "2")], sent));
+        Assert.Equal(new VoteChange(VoteChangeKind.Cast, "2", false, _b, false), change);
+        // Its movie added to the other one is a changed answer
+        change = Assert.Single(Plan([.. BallotRules.Remembered(sent, true)], [new(_a, "1")], sent));
+        Assert.Equal((VoteChangeKind.Cast, false), (change.Kind, change.Agree));
+    }
+
+    [Fact]
+    public void ForgetsOnlyVotesWhoseMoviesDidntComeBack()
+    {
+        var sent = Sent("1", true, _a);
+        sent["2"] = new SentVote { Agree = true, ItemId = _b };
+        sent["3"] = new SentVote { Agree = false, ItemId = _b };
+        BallotRules.ForgetMissing(sent, true, [new(_a, null)]);
+        Assert.Equal(["1", "3"], sent.Keys.Order());
+    }
 
     [Fact]
     public void LinkLabelsFitTheSitesLimit()

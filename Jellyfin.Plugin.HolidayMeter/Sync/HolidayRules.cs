@@ -12,11 +12,6 @@ namespace Jellyfin.Plugin.HolidayMeter.Sync;
 /// </summary>
 public static class HolidayRules
 {
-    /// <summary>
-    /// The start of every name the seasonal collection takes.
-    /// </summary>
-    public const string CollectionPrefix = "Seasonal: ";
-
     // Limits for the shape tags, chosen against the site's lists in December 2026. "Technically" at a visuals limit of
     // 60 takes in Lethal Weapon, Carol and Kiss Kiss Bang Bang, which 70 would leave out.
     private const int TechnicallyMinVisuals = 60;
@@ -127,15 +122,7 @@ public static class HolidayRules
     /// <param name="holidays">The holidays in season, soonest first.</param>
     /// <returns>The name.</returns>
     public static string CollectionName(IEnumerable<HolidayInfo> holidays) =>
-        CollectionPrefix + string.Join(" & ", holidays.Select(h => h.Label));
-
-    /// <summary>
-    /// Whether a collection's name is one the seasonal collection takes, such as "Seasonal: Halloween".
-    /// </summary>
-    /// <param name="name">The collection's name.</param>
-    /// <returns>True when it is.</returns>
-    public static bool IsSeasonCollectionName(string? name) =>
-        name is not null && name.StartsWith(CollectionPrefix, StringComparison.Ordinal) && name.Length > CollectionPrefix.Length;
+        "Seasonal: " + string.Join(" & ", holidays.Select(h => h.Label));
 
     // A missing axis reads as null, which fails every comparison, so a rule that needs it never matches
     private static int? AxisScore(HolidayMovie movie, string axis) =>

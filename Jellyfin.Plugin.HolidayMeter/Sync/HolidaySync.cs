@@ -23,6 +23,9 @@ namespace Jellyfin.Plugin.HolidayMeter.Sync;
 /// </summary>
 public sealed class HolidaySync : IDisposable
 {
+    // An id that marks the collection as the plugin's own, kept with its IMDb and TMDb ids
+    private const string CollectionMark = "HolidayMeter";
+
     private readonly ILibraryManager _libraryManager;
     private readonly ICollectionManager _collectionManager;
     private readonly HolidayApiClient _api;
@@ -66,7 +69,16 @@ public sealed class HolidaySync : IDisposable
 
             // Holidays the admin turned off aren't downloaded, so their tags are removed and they leave the collection
             var listed = await _api.GetHolidaysAsync(config.SiteUrl, cancellationToken).ConfigureAwait(false);
-            await _votes.RecordHolidaysAsync(listed, cancellationToken).ConfigureAwait(false);
+            try
+            {
+                await _votes.RecordHolidaysAsync(listed, cancellationToken).ConfigureAwait(false);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                // Voting's own file can be unreadable or the disk full; tags don't depend on it
+                _logger.LogError(ex, "Holiday Meter couldn't save the holiday dates for voting");
+            }
+
             var holidays = listed
                 .Where(h => HolidayRules.IsWanted(h, config))
                 .ToList();
@@ -209,7 +221,8 @@ public sealed class HolidaySync : IDisposable
 
     /// <summary>
     /// Finds a seasonal collection the plugin made but lost track of, as when its record was damaged, so the plugin
-    /// takes it over instead of making a second one and leaving the first behind for good.
+    /// takes it over instead of making a second one and leaving the first behind for good. It goes by the plugin's mark, not
+    /// the name, which someone could give a collection of their own.
     /// </summary>
     private BoxSet? FindSeasonCollection()
     {
@@ -219,7 +232,7 @@ public sealed class HolidaySync : IDisposable
                 Recursive = true,
             })
             .OfType<BoxSet>()
-            .FirstOrDefault(c => HolidayRules.IsSeasonCollectionName(c.Name));
+            .FirstOrDefault(c => c.HasProviderId(CollectionMark));
         if (found is not null)
         {
             _logger.LogInformation("Holiday Meter took over the collection {Name}, which it had lost track of", found.Name);
@@ -288,6 +301,7 @@ public sealed class HolidaySync : IDisposable
             {
                 Name = name,
                 IsLocked = true,
+                ProviderIds = new Dictionary<string, string> { [CollectionMark] = "season" },
                 ItemIdList = wanted.Select(g => g.ToString("N")).ToList(),
             }).ConfigureAwait(false);
             ledger.CollectionId = created.Id;
