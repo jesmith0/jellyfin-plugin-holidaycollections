@@ -7,6 +7,7 @@ using System.Threading.Tasks;
 using Jellyfin.Data.Enums;
 using Jellyfin.Plugin.HolidayMeter.Api;
 using Jellyfin.Plugin.HolidayMeter.Configuration;
+using Jellyfin.Plugin.HolidayMeter.Voting;
 using MediaBrowser.Controller.Collections;
 using MediaBrowser.Controller.Entities;
 using MediaBrowser.Controller.Entities.Movies;
@@ -18,13 +19,14 @@ namespace Jellyfin.Plugin.HolidayMeter.Sync;
 
 /// <summary>
 /// Downloads each holiday's list and applies it to the library: tags such as "Christmas movie" and
-/// "Technically Christmas", and one "In season" collection that follows the calendar.
+/// "Technically Christmas", and one "Seasonal" collection that follows the calendar.
 /// </summary>
 public sealed class HolidaySync : IDisposable
 {
     private readonly ILibraryManager _libraryManager;
     private readonly ICollectionManager _collectionManager;
     private readonly HolidayApiClient _api;
+    private readonly VoteSync _votes;
     private readonly ILogger<HolidaySync> _logger;
 
     // The daily task and the post-scan task can fire together
@@ -36,12 +38,14 @@ public sealed class HolidaySync : IDisposable
     /// <param name="libraryManager">The library manager.</param>
     /// <param name="collectionManager">The collection manager.</param>
     /// <param name="api">The holiday list client.</param>
+    /// <param name="votes">The vote sync, which needs the holidays' dates.</param>
     /// <param name="logger">The logger.</param>
-    public HolidaySync(ILibraryManager libraryManager, ICollectionManager collectionManager, HolidayApiClient api, ILogger<HolidaySync> logger)
+    public HolidaySync(ILibraryManager libraryManager, ICollectionManager collectionManager, HolidayApiClient api, VoteSync votes, ILogger<HolidaySync> logger)
     {
         _libraryManager = libraryManager;
         _collectionManager = collectionManager;
         _api = api;
+        _votes = votes;
         _logger = logger;
     }
 
@@ -61,7 +65,9 @@ public sealed class HolidaySync : IDisposable
             var ledgerPath = Path.Join(plugin.DataFolderPath, "ledger.json");
 
             // Holidays the admin turned off aren't downloaded, so their tags are removed and they leave the collection
-            var holidays = (await _api.GetHolidaysAsync(config.SiteUrl, cancellationToken).ConfigureAwait(false))
+            var listed = await _api.GetHolidaysAsync(config.SiteUrl, cancellationToken).ConfigureAwait(false);
+            await _votes.RecordHolidaysAsync(listed, cancellationToken).ConfigureAwait(false);
+            var holidays = listed
                 .Where(h => HolidayRules.IsWanted(h, config))
                 .ToList();
             progress.Report(5);
@@ -134,7 +140,7 @@ public sealed class HolidaySync : IDisposable
 
             progress.Report(100);
             _logger.LogInformation(
-                "Holiday Meter synced {Holidays} holiday lists: {Matched} of {Movies} movies count for a holiday, {Tagged} had their tags changed, {Collected} are in the In season collection",
+                "Holiday Meter synced {Holidays} holiday lists: {Matched} of {Movies} movies count for a holiday, {Tagged} had their tags changed, {Collected} are in the Seasonal collection",
                 holidays.Count,
                 movies.Count(m => QualifiedFor(m).Count > 0),
                 movies.Count,
@@ -268,7 +274,7 @@ public sealed class HolidaySync : IDisposable
             if (existing is not null)
             {
                 _libraryManager.DeleteItem(existing, new DeleteOptions { DeleteFileLocation = true }, notifyParentItem: true);
-                _logger.LogInformation("Holiday Meter removed its In season collection: nothing is in season");
+                _logger.LogInformation("Holiday Meter removed its Seasonal collection: nothing is in season");
             }
 
             ledger.CollectionId = null;

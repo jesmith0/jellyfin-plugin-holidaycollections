@@ -1,5 +1,6 @@
 using Jellyfin.Plugin.HolidayMeter.Api;
 using Jellyfin.Plugin.HolidayMeter.Sync;
+using Jellyfin.Plugin.HolidayMeter.Voting;
 using MediaBrowser.Controller;
 using MediaBrowser.Controller.Plugins;
 using Microsoft.Extensions.DependencyInjection;
@@ -17,5 +18,9 @@ public class PluginServiceRegistrator : IPluginServiceRegistrator
         serviceCollection.AddSingleton<HolidayApiClient>();
         // One instance, so its lock keeps the daily and post-scan runs from overlapping
         serviceCollection.AddSingleton<HolidaySync>();
+        serviceCollection.AddSingleton<SiteVoteClient>();
+        serviceCollection.AddSingleton<VoteStore>();
+        serviceCollection.AddSingleton<VoteSync>();
+        serviceCollection.AddSingleton<LinkService>();
     }
 }

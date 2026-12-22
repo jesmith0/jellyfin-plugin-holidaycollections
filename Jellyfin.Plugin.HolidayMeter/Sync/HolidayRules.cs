@@ -15,7 +15,7 @@ public static class HolidayRules
     /// <summary>
     /// The start of every name the seasonal collection takes.
     /// </summary>
-    public const string CollectionPrefix = "In season: ";
+    public const string CollectionPrefix = "Seasonal: ";
 
     // Limits for the shape tags, chosen against the site's lists in December 2026. "Technically" at a visuals limit of
     // 60 takes in Lethal Weapon, Carol and Kiss Kiss Bang Bang, which 70 would leave out.
@@ -122,7 +122,7 @@ public static class HolidayRules
     }
 
     /// <summary>
-    /// The seasonal collection's name, such as "In season: Christmas &amp; Hanukkah".
+    /// The seasonal collection's name, such as "Seasonal: Christmas &amp; Hanukkah".
     /// </summary>
     /// <param name="holidays">The holidays in season, soonest first.</param>
     /// <returns>The name.</returns>
@@ -130,7 +130,7 @@ public static class HolidayRules
         CollectionPrefix + string.Join(" & ", holidays.Select(h => h.Label));
 
     /// <summary>
-    /// Whether a collection's name is one the seasonal collection takes, such as "In season: Halloween".
+    /// Whether a collection's name is one the seasonal collection takes, such as "Seasonal: Halloween".
     /// </summary>
     /// <param name="name">The collection's name.</param>
     /// <returns>True when it is.</returns>

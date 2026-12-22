@@ -29,7 +29,7 @@ public class HolidaySyncTask : IScheduledTask
     public string Key => "HolidayMeterSync";
 
     /// <inheritdoc />
-    public string Description => "Downloads holiday lists from Is It a Holiday Movie? and updates tags and the In season collection.";
+    public string Description => "Downloads holiday lists from Is It a Holiday Movie? and updates tags and the Seasonal collection.";
 
     /// <inheritdoc />
     public string Category => "Holiday Meter";

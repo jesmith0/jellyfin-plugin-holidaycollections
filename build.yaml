@@ -8,9 +8,11 @@ overview: "Holiday movie scores and seasonal collections from Is It a Holiday Mo
 description: >
   Tags movies that voters on isitaholidaymovie.com agree are holiday movies,
   such as "Christmas movie"; adds specialty tags such as "Technically Christmas"
-  for Die Hard and "Halloween vibes" for Ghostbusters; and keeps an "In
-  season" collection that follows the calendar: Halloween in October,
-  Christmas in December. It only ever removes tags it added itself.
+  for Die Hard and "Halloween vibes" for Ghostbusters; and keeps a
+  "Seasonal" collection that follows the calendar: Halloween in October,
+  Christmas in December. People can link their own accounts and vote from any
+  Jellyfin app by adding movies to a playlist. It only ever removes tags it
+  added itself.
 category: "Metadata"
 owner: "jesmith0"
 artifacts:
@@ -18,6 +20,7 @@ artifacts:
 changelog: >
   First release. Tags movies that count for a holiday, such as "Christmas
   movie"; adds specialty tags such as "Technically Christmas" and "Halloween
-  vibes"; keeps an "In season" collection for the holidays coming up; and
+  vibes"; keeps a "Seasonal" collection for the holidays coming up; and
   links each movie to its page on isitaholidaymovie.com. Syncs daily at 3 AM
-  and after each library scan.
+  and after each library scan. People can link their own accounts and vote by
+  adding movies to a playlist.

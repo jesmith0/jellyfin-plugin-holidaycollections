@@ -94,14 +94,14 @@ public class HolidayRulesTests
         var christmas = new HolidayInfo { Label = "Christmas" };
         var hanukkah = new HolidayInfo { Label = "Hanukkah" };
         Assert.Equal("Christmas movie", HolidayRules.TagFor(christmas));
-        Assert.Equal("In season: Christmas & Hanukkah", HolidayRules.CollectionName([christmas, hanukkah]));
+        Assert.Equal("Seasonal: Christmas & Hanukkah", HolidayRules.CollectionName([christmas, hanukkah]));
     }
 
     [Theory]
-    [InlineData("In season: Christmas", true)]
-    [InlineData("In season: Christmas & Hanukkah", true)]
-    [InlineData("In season: ", false)]
-    [InlineData("in season: Christmas", false)]
+    [InlineData("Seasonal: Christmas", true)]
+    [InlineData("Seasonal: Christmas & Hanukkah", true)]
+    [InlineData("Seasonal: ", false)]
+    [InlineData("seasonal: Christmas", false)]
     [InlineData("Christmas favourites", false)]
     [InlineData(null, false)]
     public void RecognisesSeasonCollectionNames(string? name, bool expected)
