@@ -2,7 +2,7 @@
 """Packages a built plugin for a Jellyfin plugin repository.
 
 Writes two files to the output folder:
-  holiday-meter_<version>.zip  the plugin's files plus the meta.json Jellyfin reads
+  holiday-meter_<version>.zip  the plugin's files and card image, plus the meta.json Jellyfin reads
   manifest.json                the repository manifest: this version first, then every earlier one
 
 Usage: package.py --version 0.1.0.0 --bin <folder with the built DLL> --out <folder>
@@ -36,11 +36,17 @@ def main() -> None:
 
     timestamp = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
     changelog = config["changelog"].strip()
+    # The catalog loads the card from its address; an installed plugin shows the copy in its own folder
+    image = args.config.parent / "images" / config["imageUrl"].rsplit("/", 1)[1]
+    if not image.is_file():
+        sys.exit(f"{image} is missing, but build.yaml's imageUrl points to it")
+
     meta = {
         "category": config["category"],
         "changelog": changelog,
         "description": config["description"].strip(),
         "guid": config["guid"],
+        "imagePath": image.name,
         "name": config["name"],
         "overview": config["overview"],
         "owner": config["owner"],
@@ -57,6 +63,7 @@ def main() -> None:
             if not source.is_file():
                 sys.exit(f"{source} is missing: build the plugin first")
             archive.write(source, artifact)
+        archive.write(image, image.name)
         archive.writestr("meta.json", json.dumps(meta, indent=2) + "\n")
 
     entry = {
@@ -83,6 +90,7 @@ def main() -> None:
             "description": config["description"].strip(),
             "owner": config["owner"],
             "category": config["category"],
+            "imageUrl": config["imageUrl"],
             "versions": [entry, *earlier],
         }
     ]
