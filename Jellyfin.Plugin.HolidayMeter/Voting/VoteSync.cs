@@ -113,14 +113,16 @@ public sealed class VoteSync
         }
     }
 
-    // Remembers the site's holidays and their dates, so this year's date is still known in the week after it.
-    internal async Task RecordHolidaysAsync(IReadOnlyList<HolidayInfo> holidays, CancellationToken cancellationToken)
+    // Remembers the site's holidays and their dates, so this year's date is still known in the week after it. Returns them.
+    internal async Task<IReadOnlyDictionary<string, HolidaySeason>> RecordHolidaysAsync(IReadOnlyList<HolidayInfo> holidays, CancellationToken cancellationToken)
     {
         await _store.Lock.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            Record(await _store.GetAsync(cancellationToken).ConfigureAwait(false), holidays);
+            var state = await _store.GetAsync(cancellationToken).ConfigureAwait(false);
+            Record(state, holidays);
             await _store.SaveAsync().ConfigureAwait(false);
+            return state.Seasons;
         }
         finally
         {

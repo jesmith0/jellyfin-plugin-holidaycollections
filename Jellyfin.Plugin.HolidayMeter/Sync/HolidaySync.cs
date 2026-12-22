@@ -69,9 +69,10 @@ public sealed class HolidaySync : IDisposable
 
             // Holidays the admin turned off aren't downloaded, so their tags are removed and they leave the collection
             var listed = await _api.GetHolidaysAsync(config.SiteUrl, cancellationToken).ConfigureAwait(false);
+            IReadOnlyDictionary<string, HolidaySeason> known = new Dictionary<string, HolidaySeason>();
             try
             {
-                await _votes.RecordHolidaysAsync(listed, cancellationToken).ConfigureAwait(false);
+                known = await _votes.RecordHolidaysAsync(listed, cancellationToken).ConfigureAwait(false);
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
@@ -138,8 +139,10 @@ public sealed class HolidaySync : IDisposable
 
                 var today = DateOnly.FromDateTime(DateTime.Now);
                 var inSeason = holidays
-                    .Where(h => HolidayRules.IsInSeason(h, today, config.SeasonDays))
-                    .OrderBy(h => h.NextDate, StringComparer.Ordinal)
+                    .Select(h => (Holiday: h, Date: HolidayRules.DateOf(h, known.GetValueOrDefault(h.Value)?.Date, today)))
+                    .Where(h => HolidayRules.IsInSeason(h.Date, today, config.SeasonDays))
+                    .OrderBy(h => h.Date)
+                    .Select(h => h.Holiday)
                     .ToList();
                 collected = await UpdateCollectionAsync(movies, QualifiedFor, inSeason, ledger, config, cancellationToken).ConfigureAwait(false);
             }
