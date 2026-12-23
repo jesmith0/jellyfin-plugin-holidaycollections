@@ -5,7 +5,6 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Threading;
 using System.Threading.Tasks;
-using MediaBrowser.Model.Entities;
 using Microsoft.Extensions.Logging;
 
 namespace Jellyfin.Plugin.HolidayMeter.Sync;
@@ -23,9 +22,6 @@ internal sealed class SyncLedger
 
     /// <summary>Gets or sets the id of the "Seasonal" collection the plugin made, if any.</summary>
     public Guid? CollectionId { get; set; }
-
-    /// <summary>Gets or sets the images the plugin gave that collection, by kind.</summary>
-    public Dictionary<ImageType, GivenImage> Images { get; set; } = [];
 
     /// <summary>
     /// Gets or sets a value indicating whether a sync has finished since the plugin was installed. The ledger is also saved
