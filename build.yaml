@@ -23,5 +23,6 @@ changelog: >
   Syncs by itself the first time Jellyfin starts after installing, instead of
   waiting for the next library scan or 3 AM. If that sync fails or is
   interrupted, the next start tries again. When updating from 0.1.0, it syncs
-  once more on the first start. The plugin's image is no longer cut off at the
+  once more on the first start. The "Seasonal" collection now has a poster,
+  backdrops, a thumb and a logo. The plugin's image is no longer cut off at the
   edges.
