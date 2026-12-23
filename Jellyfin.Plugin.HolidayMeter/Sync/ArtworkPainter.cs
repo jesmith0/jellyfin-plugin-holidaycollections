@@ -18,6 +18,20 @@ internal static class ArtworkPainter
     private static readonly SKColor _cream = new(0xf6, 0xf3, 0xec);
     private static readonly SKSamplingOptions _smooth = new(SKFilterMode.Linear, SKMipmapMode.Linear);
 
+    // Whether the whole image decodes: a cut-off file can still have a good header.
+    public static bool CanRead(string path)
+    {
+        using var data = SKData.CreateCopy(File.ReadAllBytes(path));
+        using var codec = SKCodec.Create(data);
+        if (codec is null)
+        {
+            return false;
+        }
+
+        using var bitmap = new SKBitmap(codec.Info);
+        return codec.GetPixels(bitmap.Info, bitmap.GetPixels()) == SKCodecResult.Success;
+    }
+
     // "Seasonal" above the holidays' names, one to a line, on a clear background.
     public static byte[] Logo(IReadOnlyList<string> holidays)
     {

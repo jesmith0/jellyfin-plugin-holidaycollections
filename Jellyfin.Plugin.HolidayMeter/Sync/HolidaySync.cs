@@ -259,7 +259,7 @@ public sealed class HolidaySync : IDisposable
                 Recursive = true,
             })
             .OfType<BoxSet>()
-            .FirstOrDefault(c => c.HasProviderId(CollectionMark));
+            .FirstOrDefault(c => c.HasProviderId(CollectionMark) && IsThere(c));
         if (found is not null)
         {
             _logger.LogInformation("Holiday Meter took over the collection {Name}, which it had lost track of", found.Name);
@@ -267,6 +267,11 @@ public sealed class HolidaySync : IDisposable
 
         return found;
     }
+
+    // One deleted while Jellyfin was refreshing it comes back as a ghost: Jellyfin still has it by id, but no longer in the
+    // collections folder.
+    private bool IsThere(BoxSet collection) =>
+        _libraryManager.GetItemIds(new InternalItemsQuery { ItemIds = [collection.Id], AncestorIds = [collection.ParentId], IncludeItemTypes = [BaseItemKind.BoxSet] }).Count > 0;
 
     private static void AddOnce<T>(Dictionary<string, List<T>> map, string key, T value)
     {
@@ -306,12 +311,8 @@ public sealed class HolidaySync : IDisposable
         var wanted = config.EnableSeasonCollection
             ? movies.Where(m => qualifiedFor(m).Any(h => seasonValues.Contains(h.Value))).Select(m => m.Id).ToHashSet()
             : [];
-        var existing = (ledger.CollectionId is Guid id ? _libraryManager.GetItemById(id) as BoxSet : null) ?? FindSeasonCollection();
-        if (ledger.CollectionId != existing?.Id)
-        {
-            ledger.CollectionId = existing?.Id;
-            ledger.Images = [];
-        }
+        var existing = (ledger.CollectionId is Guid id && _libraryManager.GetItemById(id) is BoxSet known && IsThere(known) ? known : null) ?? FindSeasonCollection();
+        ledger.CollectionId = existing?.Id;
 
         // Out of season, the collection goes away rather than sitting empty for months
         if (wanted.Count == 0)
@@ -323,11 +324,11 @@ public sealed class HolidaySync : IDisposable
             }
 
             ledger.CollectionId = null;
-            ledger.Images = [];
             return 0;
         }
 
         var name = HolidayRules.CollectionName(inSeason);
+        var isNew = existing is null;
         if (existing is null)
         {
             // Made empty, so its images are there before its movies: Jellyfin refreshes it in the background when movies are
@@ -349,7 +350,16 @@ public sealed class HolidaySync : IDisposable
             .ThenBy(m => m.Name, StringComparer.Ordinal)
             .DistinctBy(m => m.GetProviderId(MetadataProvider.Tmdb))
             .ToList();
-        await _artwork.ApplyAsync(existing, inSeason.Select(h => h.Label).ToList(), best, ledger, cancellationToken).ConfigureAwait(false);
+        try
+        {
+            await _artwork.ApplyAsync(existing, inSeason.Select(h => h.Label).ToList(), best, cancellationToken).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) when (isNew)
+        {
+            // Better without all its images than without movies
+            await _collectionManager.AddToCollectionAsync(existing.Id, wanted).ConfigureAwait(false);
+            throw;
+        }
 
         if (!string.Equals(existing.Name, name, StringComparison.Ordinal))
         {

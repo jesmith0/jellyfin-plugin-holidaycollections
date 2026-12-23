@@ -37,50 +37,20 @@ public sealed class SeasonArtwork
     }
 
     // Movies come best first.
-    internal async Task ApplyAsync(BoxSet collection, IReadOnlyList<string> holidays, IReadOnlyList<BaseItem> movies, SyncLedger ledger, CancellationToken cancellationToken)
+    internal async Task ApplyAsync(BoxSet collection, IReadOnlyList<string> holidays, IReadOnlyList<BaseItem> movies, CancellationToken cancellationToken)
     {
-        var posters = ImagesOf(movies, ImageType.Primary);
-        var backdrops = ImagesOf(movies, ImageType.Backdrop);
         var name = string.Join('|', holidays);
+        var posters = new Recipe(ImageType.Primary, string.Empty, p => p.Count < 4 ? 1 : 4, p => [(ArtworkPainter.Poster(p), "image/jpeg")]);
+        var thumb = new Recipe(ImageType.Backdrop, name + "|", _ => 1, p => [(ArtworkPainter.Thumb(p[0], holidays), "image/jpeg")]);
+        var backdrops = new Recipe(ImageType.Backdrop, string.Empty, _ => 4, p => p.Select(b => (File.ReadAllBytes(b), MimeTypes.GetMimeType(b))).ToList());
+        var logo = new Recipe(null, name, _ => 0, _ => [(ArtworkPainter.Logo(holidays), "image/png")]);
 
-        await SetAsync(ImageType.Logo, name, () => [(ArtworkPainter.Logo(holidays), "image/png")]).ConfigureAwait(false);
-        if (posters.Count > 0)
-        {
-            var used = posters.Count < 4 ? posters.Take(1).ToList() : posters;
-            await SetAsync(ImageType.Primary, Describe(used), () => [(ArtworkPainter.Poster(Paths(used)), "image/jpeg")]).ConfigureAwait(false);
-        }
-
-        if (backdrops.Count > 0)
-        {
-            await SetAsync(ImageType.Thumb, name + "|" + Describe(backdrops.Take(1)), () => [(ArtworkPainter.Thumb(backdrops[0].Path, holidays), "image/jpeg")]).ConfigureAwait(false);
-            await SetAsync(ImageType.Backdrop, Describe(backdrops), () => backdrops.Select(b => (File.ReadAllBytes(b.Path), MimeTypes.GetMimeType(b.Path))).ToList()).ConfigureAwait(false);
-        }
-
-        async Task SetAsync(ImageType kind, string source, Func<IReadOnlyList<(byte[] Bytes, string MimeType)>> make)
+        var record = ArtworkRecord.Load(collection.Path);
+        foreach (var (kind, recipe) in new[] { (ImageType.Logo, logo), (ImageType.Primary, posters), (ImageType.Thumb, thumb), (ImageType.Backdrop, backdrops) })
         {
             try
             {
-                var given = ledger.Images.GetValueOrDefault(kind);
-                if (given?.Source == source || !IsOurs(collection, kind, given))
-                {
-                    return;
-                }
-
-                // Made before the old ones go, in case that fails
-                var images = make();
-                for (var i = collection.GetImages(kind).Count() - 1; i >= 0; i--)
-                {
-                    await collection.DeleteImageAsync(kind, i).ConfigureAwait(false);
-                }
-
-                for (var i = 0; i < images.Count; i++)
-                {
-                    using var stream = new MemoryStream(images[i].Bytes);
-                    await _providerManager.SaveImage(collection, stream, images[i].MimeType, kind, i, cancellationToken).ConfigureAwait(false);
-                }
-
-                await collection.UpdateToRepositoryAsync(ItemUpdateType.ImageUpdate, cancellationToken).ConfigureAwait(false);
-                ledger.Images[kind] = new GivenImage { Source = source, Hash = HashOf(collection, kind) };
+                await SetAsync(collection, kind, recipe, movies, record, cancellationToken).ConfigureAwait(false);
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
@@ -90,21 +60,91 @@ public sealed class SeasonArtwork
         }
     }
 
+    private async Task SetAsync(BoxSet collection, ImageType kind, Recipe recipe, IReadOnlyList<BaseItem> movies, ArtworkRecord record, CancellationToken cancellationToken)
+    {
+        var given = record.Images.GetValueOrDefault(kind);
+        if (!IsOurs(collection, kind, given))
+        {
+            return;
+        }
+
+        // The best movies' images, passing over any that can't be read
+        var unreadable = new HashSet<string>(StringComparer.Ordinal);
+        List<string> used;
+        string source;
+        while (true)
+        {
+            used = recipe.From is ImageType from ? ImagesOf(movies, from, unreadable) : [];
+            used = used.Take(recipe.Count(used)).ToList();
+            source = recipe.Label + string.Join('|', used.Select(p => p + "@" + File.GetLastWriteTimeUtc(p).Ticks.ToString(CultureInfo.InvariantCulture)));
+            if (given is { Unfinished: false } && string.Equals(given.Source, source, StringComparison.Ordinal))
+            {
+                return;
+            }
+
+            var bad = used.Where(p => !ArtworkPainter.CanRead(p)).ToList();
+            if (bad.Count == 0)
+            {
+                break;
+            }
+
+            unreadable.UnionWith(bad);
+        }
+
+        // With nothing to make it from, the plugin's old one goes: it can name or show another holiday
+        var images = recipe.From is not null && used.Count == 0 ? [] : recipe.Make(used);
+        if (images.Count == 0 && given is null)
+        {
+            return;
+        }
+
+        // Noted before anything changes, so a run that's cut short is finished by the next one
+        var hashes = images.Select(i => Convert.ToHexString(SHA256.HashData(i.Bytes))).ToList();
+        record.Images[kind] = new GivenImage { Hashes = [.. given?.Hashes ?? [], .. HashesOf(collection, kind), .. hashes], Unfinished = true };
+        record.Save(collection.Path);
+
+        for (var i = collection.GetImages(kind).Count() - 1; i >= 0; i--)
+        {
+            await collection.DeleteImageAsync(kind, i).ConfigureAwait(false);
+        }
+
+        for (var i = 0; i < images.Count; i++)
+        {
+            using var stream = new MemoryStream(images[i].Bytes);
+            await _providerManager.SaveImage(collection, stream, images[i].MimeType, kind, i, cancellationToken).ConfigureAwait(false);
+        }
+
+        await collection.UpdateToRepositoryAsync(ItemUpdateType.ImageUpdate, cancellationToken).ConfigureAwait(false);
+        if (images.Count == 0)
+        {
+            record.Images.Remove(kind);
+        }
+        else
+        {
+            record.Images[kind] = new GivenImage { Source = source, Hashes = hashes };
+        }
+
+        record.Save(collection.Path);
+    }
+
     // The first image of that kind of the first four movies that have one. Jellyfin keeps them on the server.
-    private static List<ItemImageInfo> ImagesOf(IEnumerable<BaseItem> movies, ImageType kind) =>
-        movies.Select(m => m.GetImageInfo(kind, 0)).Where(i => i is { IsLocalFile: true } && File.Exists(i.Path)).Take(4).ToList();
+    private static List<string> ImagesOf(IEnumerable<BaseItem> movies, ImageType kind, HashSet<string> except) =>
+        movies.Select(m => m.GetImageInfo(kind, 0))
+            .Where(i => i is { IsLocalFile: true } && !except.Contains(i.Path) && File.Exists(i.Path))
+            .Select(i => i.Path)
+            .Take(4)
+            .ToList();
 
-    private static List<string> Paths(IEnumerable<ItemImageInfo> images) => images.Select(i => i.Path).ToList();
-
-    private static string Describe(IEnumerable<ItemImageInfo> images) =>
-        string.Join('|', images.Select(i => i.Path + "@" + File.GetLastWriteTimeUtc(i.Path).Ticks.ToString(CultureInfo.InvariantCulture)));
-
-    // Whether the plugin may set this kind: it put the current image there, or nobody chose one yet.
+    // Whether the plugin may set this kind: it put the current images there, or nobody chose one yet.
     private static bool IsOurs(BoxSet collection, ImageType kind, GivenImage? given)
     {
         if (given is not null)
         {
-            return string.Equals(HashOf(collection, kind), given.Hash, StringComparison.Ordinal);
+            // Jellyfin doesn't keep backdrops in order, so it doesn't count
+            var current = HashesOf(collection, kind);
+            return given.Unfinished
+                ? current.All(h => h.Length == 0 || given.Hashes.Contains(h))
+                : current.Order(StringComparer.Ordinal).SequenceEqual(given.Hashes.Order(StringComparer.Ordinal));
         }
 
         // Jellyfin can make a collage of its own, which it keeps in its metadata folder. Images people pick go in the
@@ -113,9 +153,13 @@ public sealed class SeasonArtwork
         return collection.GetImages(kind).All(i => i.IsLocalFile && Path.GetFullPath(i.Path).StartsWith(made, StringComparison.Ordinal));
     }
 
-    // Jellyfin doesn't keep backdrops in order, so it doesn't count.
-    private static string HashOf(BoxSet collection, ImageType kind) =>
-        string.Join('|', collection.GetImages(kind)
-            .Select(i => i.IsLocalFile && File.Exists(i.Path) ? Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(i.Path))) : "missing")
-            .Order(StringComparer.Ordinal));
+    // Empty for an image whose file is gone.
+    private static List<string> HashesOf(BoxSet collection, ImageType kind) =>
+        collection.GetImages(kind)
+            .Select(i => i.IsLocalFile && File.Exists(i.Path) ? Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(i.Path))) : string.Empty)
+            .ToList();
+
+    // How one kind of image is made: from which kind of the movies' images (none for the logo), what else is on it, how many
+    // of the images found it takes, and the drawing itself.
+    private sealed record Recipe(ImageType? From, string Label, Func<List<string>, int> Count, Func<List<string>, IReadOnlyList<(byte[] Bytes, string MimeType)>> Make);
 }
