@@ -19,6 +19,7 @@ public class PluginServiceRegistrator : IPluginServiceRegistrator
         serviceCollection.AddSingleton<HolidayApiClient>();
         // One instance, so its lock keeps the daily and post-scan runs from overlapping
         serviceCollection.AddSingleton<HolidaySync>();
+        serviceCollection.AddHostedService<FirstSync>();
         serviceCollection.AddHttpClient(SiteVoteClient.ClientName)
             .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { AllowAutoRedirect = false });
         serviceCollection.AddSingleton<SiteVoteClient>();

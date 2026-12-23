@@ -19,7 +19,7 @@ A movie counts when at least 60% of voters agree, once it has 5 or more votes. W
 
 Specialty tags come from the site's five-part holiday score: how much the holiday shows on screen, whether the story needs it, and whether the movie feels like it. Most of those scores are AI estimates until enough people answer the site's questions, and voters' answers replace the estimates as they come in. They describe what a movie is like rather than claim it counts for the holiday, so they use the estimates. Each kind has its own switch in the settings, separate from the holiday tags, so you can keep any mix.
 
-It syncs daily at 3 AM and after each library scan. To sync now, run **Sync holiday lists** under Dashboard → Scheduled Tasks.
+It syncs once when Jellyfin first starts with it installed, then daily at 3 AM and after each library scan. To sync now, run **Sync holiday lists** under Dashboard → Scheduled Tasks.
 
 ### It only changes what it added
 
@@ -49,9 +49,9 @@ Voting sends only what people choose to send: the TMDb ID of each movie they vot
    - Name: `Holiday Meter`
    - URL: `https://github.com/jesmith0/jellyfin-plugin-holidaymeter/releases/latest/download/manifest.json`
 2. Find **Holiday Meter** in the catalog under Metadata and install it.
-3. Restart Jellyfin.
+3. Restart Jellyfin. The first sync runs by itself once it's back up.
 
-Updates appear in the same catalog. The first sync runs after the next library scan; to sync now, run **Sync holiday lists** under Scheduled Tasks.
+Updates appear in the same catalog.
 
 ## Requirements
 

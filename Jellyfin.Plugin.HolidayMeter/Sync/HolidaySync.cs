@@ -52,6 +52,9 @@ public sealed class HolidaySync : IDisposable
         _logger = logger;
     }
 
+    // Whether a sync has ever got as far as the library: each one that does saves the ledger.
+    internal static bool HasSynced => Plugin.Instance is { } plugin && File.Exists(LedgerPath(plugin));
+
     /// <summary>
     /// Downloads the lists and updates tags and the collection.
     /// </summary>
@@ -65,7 +68,7 @@ public sealed class HolidaySync : IDisposable
         try
         {
             var config = plugin.Configuration;
-            var ledgerPath = Path.Join(plugin.DataFolderPath, "ledger.json");
+            var ledgerPath = LedgerPath(plugin);
 
             // Holidays the admin turned off aren't downloaded, so their tags are removed and they leave the collection
             var listed = await _api.GetHolidaysAsync(config.SiteUrl, cancellationToken).ConfigureAwait(false);
@@ -170,6 +173,8 @@ public sealed class HolidaySync : IDisposable
 
     /// <inheritdoc />
     public void Dispose() => _lock.Dispose();
+
+    private static string LedgerPath(Plugin plugin) => Path.Join(plugin.DataFolderPath, "ledger.json");
 
     private async Task<int> UpdateTagsAsync(
         IReadOnlyList<BaseItem> movies,
