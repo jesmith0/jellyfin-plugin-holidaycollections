@@ -31,10 +31,13 @@ internal static class ArtworkPainter
         using var bitmap = new SKBitmap(1000, 1500);
         using var canvas = new SKCanvas(bitmap);
         var perRow = posters.Count < 4 ? 1 : 2;
-        var (width, height) = (bitmap.Width / perRow, bitmap.Height / perRow);
-        for (var i = 0; i < perRow * perRow; i++)
+        var (width, height) = ((float)bitmap.Width / perRow, (float)bitmap.Height / perRow);
+        for (var row = 0; row < perRow; row++)
         {
-            DrawToFill(canvas, posters[i], SKRect.Create((i % perRow) * width, (i / perRow) * height, width, height));
+            for (var column = 0; column < perRow; column++)
+            {
+                DrawToFill(canvas, posters[(row * perRow) + column], SKRect.Create(column * width, row * height, width, height));
+            }
         }
 
         return Encode(bitmap, SKEncodedImageFormat.Jpeg);
@@ -77,11 +80,10 @@ internal static class ArtworkPainter
         for (var i = 0; i < names.Count; i++)
         {
             var x = (bitmap.Width - WidthOf(names[i], nameFont)) / 2;
-            foreach (var letter in names[i])
+            foreach (var letter in names[i].Select(c => c.ToString()))
             {
-                var text = letter.ToString();
-                canvas.DrawText(text, x, SmallSize + (LineHeight * (i + 1)), SKTextAlign.Left, nameFont, paint);
-                x += nameFont.MeasureText(text) + Spacing(nameFont);
+                canvas.DrawText(letter, x, SmallSize + (LineHeight * (i + 1)), SKTextAlign.Left, nameFont, paint);
+                x += nameFont.MeasureText(letter) + Spacing(nameFont);
             }
         }
 

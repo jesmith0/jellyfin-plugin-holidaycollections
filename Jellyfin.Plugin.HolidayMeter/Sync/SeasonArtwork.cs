@@ -75,8 +75,8 @@ public sealed class SeasonArtwork
 
                 for (var i = 0; i < images.Count; i++)
                 {
-                    // The provider manager closes the stream
-                    await _providerManager.SaveImage(collection, new MemoryStream(images[i].Bytes), images[i].MimeType, kind, i, cancellationToken).ConfigureAwait(false);
+                    using var stream = new MemoryStream(images[i].Bytes);
+                    await _providerManager.SaveImage(collection, stream, images[i].MimeType, kind, i, cancellationToken).ConfigureAwait(false);
                 }
 
                 await collection.UpdateToRepositoryAsync(ItemUpdateType.ImageUpdate, cancellationToken).ConfigureAwait(false);
