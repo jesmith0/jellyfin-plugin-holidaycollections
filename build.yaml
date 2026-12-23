@@ -1,7 +1,7 @@
 ---
 name: "Holiday Meter"
 guid: "1ecb2223-5432-454c-8640-c2c9ef148281"
-version: "0.1.0.0"
+version: "0.1.1.0"
 targetAbi: "10.11.0.0"
 framework: "net9.0"
 overview: "Holiday movie scores and seasonal collections from Is It a Holiday Movie?"
@@ -19,9 +19,7 @@ imageUrl: "https://raw.githubusercontent.com/jesmith0/jellyfin-plugin-holidaymet
 artifacts:
 - "Jellyfin.Plugin.HolidayMeter.dll"
 changelog: >
-  First release. Tags movies that count for a holiday, such as "Christmas
-  movie"; adds specialty tags such as "Technically Christmas" and "Halloween
-  vibes"; keeps a "Seasonal" collection for the holidays coming up; and
-  links each movie to its page on isitaholidaymovie.com. Syncs daily at 3 AM
-  and after each library scan. People can link their own accounts and vote by
-  adding movies to a playlist.
+  Syncs by itself the first time Jellyfin starts after installing, instead of
+  waiting for the next library scan or 3 AM. If that sync fails or is
+  interrupted, the next start tries again. When updating from 0.1.0, it syncs
+  once more on the first start.
