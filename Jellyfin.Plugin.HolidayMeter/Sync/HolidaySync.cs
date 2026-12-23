@@ -65,7 +65,7 @@ public sealed class HolidaySync : IDisposable
         try
         {
             var config = plugin.Configuration;
-            var ledgerPath = Path.Join(plugin.DataFolderPath, "ledger.json");
+            var ledgerPath = plugin.LedgerPath;
 
             // Holidays the admin turned off aren't downloaded, so their tags are removed and they leave the collection
             var listed = await _api.GetHolidaysAsync(config.SiteUrl, cancellationToken).ConfigureAwait(false);
@@ -145,11 +145,13 @@ public sealed class HolidaySync : IDisposable
                     .Select(h => h.Holiday)
                     .ToList();
                 collected = await UpdateCollectionAsync(movies, QualifiedFor, inSeason, ledger, config, cancellationToken).ConfigureAwait(false);
+                ledger.Completed = true;
             }
             finally
             {
                 // Saved even when the run is cancelled or fails partway: tags already added must stay recorded as the
                 // plugin's, or the next run would take them for someone else's and never remove them
+                ledger.Completed &= !plugin.IsUninstalled;
                 await ledger.SaveAsync(ledgerPath, CancellationToken.None).ConfigureAwait(false);
             }
 
@@ -170,6 +172,21 @@ public sealed class HolidaySync : IDisposable
 
     /// <inheritdoc />
     public void Dispose() => _lock.Dispose();
+
+    // Whether a sync has ever finished. Waits for one that's running.
+    internal async Task<bool> HasSyncedAsync(CancellationToken cancellationToken)
+    {
+        var plugin = Plugin.Instance ?? throw new InvalidOperationException("Holiday Meter isn't loaded");
+        await _lock.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            return (await SyncLedger.LoadAsync(plugin.LedgerPath, _logger, cancellationToken).ConfigureAwait(false)).Completed;
+        }
+        finally
+        {
+            _lock.Release();
+        }
+    }
 
     private async Task<int> UpdateTagsAsync(
         IReadOnlyList<BaseItem> movies,
