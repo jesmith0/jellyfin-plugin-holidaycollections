@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.Extensions.Logging;
@@ -22,7 +23,10 @@ internal sealed class SyncLedger
     /// <summary>Gets or sets the id of the "Seasonal" collection the plugin made, if any.</summary>
     public Guid? CollectionId { get; set; }
 
-    /// <summary>Gets or sets a value indicating whether a sync has ever finished. The ledger is also saved by ones that didn't.</summary>
+    /// <summary>
+    /// Gets or sets a value indicating whether a sync has finished since the plugin was installed. The ledger is also saved
+    /// by ones that didn't.
+    /// </summary>
     public bool Completed { get; set; }
 
     public static async Task<SyncLedger> LoadAsync(string path, ILogger logger, CancellationToken cancellationToken)
@@ -52,6 +56,18 @@ internal sealed class SyncLedger
                 "Holiday Meter's record of the tags it added was damaged, so it was moved to {Aside} and a new one started. Tags it added before won't be removed automatically.",
                 aside);
             return new SyncLedger();
+        }
+    }
+
+    // For uninstalling, which can't wait for a running sync, so it has its own temporary file.
+    public static void ForgetCompleted(string path)
+    {
+        if (File.Exists(path) && JsonNode.Parse(File.ReadAllText(path)) is JsonObject ledger)
+        {
+            ledger[nameof(Completed)] = false;
+            var temp = path + ".uninstall.tmp";
+            File.WriteAllText(temp, ledger.ToJsonString(_jsonOptions));
+            File.Move(temp, path, overwrite: true);
         }
     }
 

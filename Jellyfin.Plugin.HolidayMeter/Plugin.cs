@@ -1,7 +1,10 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.IO;
+using System.Text.Json;
 using Jellyfin.Plugin.HolidayMeter.Configuration;
+using Jellyfin.Plugin.HolidayMeter.Sync;
 using MediaBrowser.Common.Configuration;
 using MediaBrowser.Common.Plugins;
 using MediaBrowser.Model.Plugins;
@@ -38,6 +41,28 @@ public class Plugin : BasePlugin<PluginConfiguration>, IHasWebPages
     /// Gets the current plugin instance.
     /// </summary>
     public static Plugin? Instance { get; private set; }
+
+    // Uninstalled, but still running until Jellyfin restarts
+    internal bool IsUninstalled { get; private set; }
+
+    // Kept when the plugin is uninstalled, so a reinstalled one still knows which tags it added
+    internal string LedgerPath => Path.Join(DataFolderPath, "ledger.json");
+
+    /// <inheritdoc />
+    public override void OnUninstalling()
+    {
+        IsUninstalled = true;
+        try
+        {
+            SyncLedger.ForgetCompleted(LedgerPath);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
+        {
+            // Not worth stopping the uninstall for: if it's installed again, it syncs at 3 AM or after a scan instead
+        }
+
+        base.OnUninstalling();
+    }
 
     /// <inheritdoc />
     public IEnumerable<PluginPageInfo> GetPages()

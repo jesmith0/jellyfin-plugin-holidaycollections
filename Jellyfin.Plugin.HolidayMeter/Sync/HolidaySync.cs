@@ -65,7 +65,7 @@ public sealed class HolidaySync : IDisposable
         try
         {
             var config = plugin.Configuration;
-            var ledgerPath = LedgerPath(plugin);
+            var ledgerPath = plugin.LedgerPath;
 
             // Holidays the admin turned off aren't downloaded, so their tags are removed and they leave the collection
             var listed = await _api.GetHolidaysAsync(config.SiteUrl, cancellationToken).ConfigureAwait(false);
@@ -151,6 +151,7 @@ public sealed class HolidaySync : IDisposable
             {
                 // Saved even when the run is cancelled or fails partway: tags already added must stay recorded as the
                 // plugin's, or the next run would take them for someone else's and never remove them
+                ledger.Completed &= !plugin.IsUninstalled;
                 await ledger.SaveAsync(ledgerPath, CancellationToken.None).ConfigureAwait(false);
             }
 
@@ -179,15 +180,13 @@ public sealed class HolidaySync : IDisposable
         await _lock.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            return (await SyncLedger.LoadAsync(LedgerPath(plugin), _logger, cancellationToken).ConfigureAwait(false)).Completed;
+            return (await SyncLedger.LoadAsync(plugin.LedgerPath, _logger, cancellationToken).ConfigureAwait(false)).Completed;
         }
         finally
         {
             _lock.Release();
         }
     }
-
-    private static string LedgerPath(Plugin plugin) => Path.Join(plugin.DataFolderPath, "ledger.json");
 
     private async Task<int> UpdateTagsAsync(
         IReadOnlyList<BaseItem> movies,
