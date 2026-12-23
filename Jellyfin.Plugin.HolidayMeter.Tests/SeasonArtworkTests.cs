@@ -174,9 +174,8 @@ public sealed class SeasonArtworkTests : IDisposable
 
     private static void Touch(BaseItem movie)
     {
-        foreach (var kind in new[] { ImageType.Primary, ImageType.Backdrop })
+        foreach (var path in new[] { ImageType.Primary, ImageType.Backdrop }.Select(k => movie.GetImageInfo(k, 0).Path))
         {
-            var path = movie.GetImageInfo(kind, 0).Path;
             File.SetLastWriteTimeUtc(path, File.GetLastWriteTimeUtc(path).AddSeconds(1));
         }
     }
