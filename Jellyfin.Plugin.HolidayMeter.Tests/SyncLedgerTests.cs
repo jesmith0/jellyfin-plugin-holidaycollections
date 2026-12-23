@@ -28,6 +28,26 @@ public sealed class SyncLedgerTests : IDisposable
     }
 
     [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task RemembersWhetherASyncFinished(bool completed)
+    {
+        await new SyncLedger { Completed = completed }.SaveAsync(LedgerPath, CancellationToken.None);
+
+        Assert.Equal(completed, (await SyncLedger.LoadAsync(LedgerPath, NullLogger.Instance, CancellationToken.None)).Completed);
+    }
+
+    [Fact]
+    public async Task NoLedgerOrOneFromBeforeTheMarkIsntFinished()
+    {
+        Assert.False((await SyncLedger.LoadAsync(LedgerPath, NullLogger.Instance, CancellationToken.None)).Completed);
+
+        Directory.CreateDirectory(_dir);
+        await File.WriteAllTextAsync(LedgerPath, "{\"Tags\":{},\"CollectionId\":null}");
+        Assert.False((await SyncLedger.LoadAsync(LedgerPath, NullLogger.Instance, CancellationToken.None)).Completed);
+    }
+
+    [Theory]
     [InlineData("{\"Tags\":{\"8051156e")] // cut off mid-write
     [InlineData("null")]
     [InlineData("not json")]

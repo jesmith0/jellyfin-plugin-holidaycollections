@@ -22,6 +22,9 @@ internal sealed class SyncLedger
     /// <summary>Gets or sets the id of the "Seasonal" collection the plugin made, if any.</summary>
     public Guid? CollectionId { get; set; }
 
+    /// <summary>Gets or sets a value indicating whether a sync has ever finished. The ledger is also saved by ones that didn't.</summary>
+    public bool Completed { get; set; }
+
     public static async Task<SyncLedger> LoadAsync(string path, ILogger logger, CancellationToken cancellationToken)
     {
         if (!File.Exists(path))

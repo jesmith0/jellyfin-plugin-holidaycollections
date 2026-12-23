@@ -10,12 +10,13 @@ namespace Jellyfin.Plugin.HolidayMeter.Sync;
 
 /// <summary>
 /// Runs the sync once when Jellyfin starts with the plugin newly installed, so its tags don't wait for the next library
-/// scan or 3 AM. Until a sync has worked, each start tries again.
+/// scan or 3 AM. Until a sync has finished, each start tries again.
 /// </summary>
 public sealed class FirstSync : BackgroundService
 {
     private readonly IServerApplicationHost _applicationHost;
     private readonly ITaskManager _taskManager;
+    private readonly HolidaySync _sync;
     private readonly ILogger<FirstSync> _logger;
 
     /// <summary>
@@ -23,11 +24,13 @@ public sealed class FirstSync : BackgroundService
     /// </summary>
     /// <param name="applicationHost">The application host.</param>
     /// <param name="taskManager">The task manager.</param>
+    /// <param name="sync">The sync.</param>
     /// <param name="logger">The logger.</param>
-    public FirstSync(IServerApplicationHost applicationHost, ITaskManager taskManager, ILogger<FirstSync> logger)
+    public FirstSync(IServerApplicationHost applicationHost, ITaskManager taskManager, HolidaySync sync, ILogger<FirstSync> logger)
     {
         _applicationHost = applicationHost;
         _taskManager = taskManager;
+        _sync = sync;
         _logger = logger;
     }
 
@@ -42,13 +45,13 @@ public sealed class FirstSync : BackgroundService
 
         try
         {
-            if (!HolidaySync.HasSynced)
+            if (!await _sync.HasSyncedAsync(stoppingToken).ConfigureAwait(false))
             {
-                _logger.LogInformation("Holiday Meter hasn't synced yet, so it's syncing now");
+                _logger.LogInformation("Holiday Meter hasn't finished a sync yet, so it's syncing now");
                 _taskManager.QueueIfNotRunning<HolidaySyncTask>();
             }
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ex is not OperationCanceledException)
         {
             // An error that got out of here would stop Jellyfin; the daily sync still runs
             _logger.LogError(ex, "Holiday Meter couldn't start its first sync");

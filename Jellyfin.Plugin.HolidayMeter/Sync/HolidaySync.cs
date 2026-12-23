@@ -52,9 +52,6 @@ public sealed class HolidaySync : IDisposable
         _logger = logger;
     }
 
-    // Whether a sync has ever got as far as the library: each one that does saves the ledger.
-    internal static bool HasSynced => Plugin.Instance is { } plugin && File.Exists(LedgerPath(plugin));
-
     /// <summary>
     /// Downloads the lists and updates tags and the collection.
     /// </summary>
@@ -148,6 +145,7 @@ public sealed class HolidaySync : IDisposable
                     .Select(h => h.Holiday)
                     .ToList();
                 collected = await UpdateCollectionAsync(movies, QualifiedFor, inSeason, ledger, config, cancellationToken).ConfigureAwait(false);
+                ledger.Completed = true;
             }
             finally
             {
@@ -173,6 +171,21 @@ public sealed class HolidaySync : IDisposable
 
     /// <inheritdoc />
     public void Dispose() => _lock.Dispose();
+
+    // Whether a sync has ever finished. Waits for one that's running.
+    internal async Task<bool> HasSyncedAsync(CancellationToken cancellationToken)
+    {
+        var plugin = Plugin.Instance ?? throw new InvalidOperationException("Holiday Meter isn't loaded");
+        await _lock.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            return (await SyncLedger.LoadAsync(LedgerPath(plugin), _logger, cancellationToken).ConfigureAwait(false)).Completed;
+        }
+        finally
+        {
+            _lock.Release();
+        }
+    }
 
     private static string LedgerPath(Plugin plugin) => Path.Join(plugin.DataFolderPath, "ledger.json");
 
