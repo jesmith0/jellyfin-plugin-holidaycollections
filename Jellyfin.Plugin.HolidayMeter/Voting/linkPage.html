@@ -1,0 +1,210 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Holiday Meter</title>
+<style nonce="{{nonce}}">
+body { margin: 0; min-height: 100vh; display: flex; align-items: center; justify-content: center; background: #101010; color: #d0d0d0; font: 16px/1.5 "Noto Sans", system-ui, sans-serif; }
+main { width: 100%; max-width: 540px; box-sizing: border-box; padding: 32px 20px; }
+main > * { margin: 0 0 16px; }
+h1 { color: #fff; font-size: 30px; line-height: 1.2; }
+strong { color: #fff; }
+.who, .small { color: #b0b0b0; }
+.small { font-size: 15px; }
+.code { color: #fff; font-size: clamp(40px, 13vw, 60px); line-height: 1.1; font-weight: 700; letter-spacing: .16em; }
+ul { list-style: none; padding: 16px 20px; background: #1f1f1f; border-radius: 8px; color: #fff; font-size: 18px; font-weight: 600; line-height: 1.8; }
+.row { display: flex; flex-wrap: wrap; gap: 12px; }
+a, button { display: inline-flex; align-items: center; min-height: 44px; box-sizing: border-box; padding: 0 20px; border: 0; border-radius: 4px; font: inherit; font-weight: 600; text-decoration: none; cursor: pointer; background: #303030; color: #f0f0f0; }
+.main { background: #00a4dc; color: #00131a; }
+a:focus-visible, button:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
+button:disabled { opacity: .6; cursor: default; }
+[role=alert] { color: #ffc95c; }
+[hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<main data-server="{{server}}">
+<p class="who" id="who" hidden>Jellyfin, signed in as <strong id="name"></strong></p>
+<h1 id="title">Holiday Meter</h1>
+<div id="content" aria-live="polite"></div>
+<p id="error" role="alert" hidden></p>
+</main>
+<noscript>This page needs JavaScript.</noscript>
+<script nonce="{{nonce}}">
+(function () {
+    'use strict';
+    var base = location.pathname.replace(/\/+$/, '');
+    var root = base.replace(/\/HolidayMeter\/Link$/i, '');
+    var content = document.getElementById('content');
+    var shown = '';
+    var busy = false;
+
+    // The sign-in Jellyfin's web app keeps in this browser. Only this server's: it can hold others', which this server
+    // must never be sent.
+    function token() {
+        try {
+            var id = document.querySelector('main').dataset.server;
+            var servers = JSON.parse(localStorage.getItem('jellyfin_credentials') || '{}').Servers || [];
+            var server = servers.find(function (s) { return s.Id === id && s.AccessToken; });
+            return server ? server.AccessToken : null;
+        } catch (e) {
+            return null;
+        }
+    }
+
+    function call(method, path) {
+        var key = token();
+        if (!key) return Promise.resolve({ state: 'signedout' });
+        return fetch(base + path, { method: method, cache: 'no-store', headers: { Authorization: 'MediaBrowser Token="' + key + '"' } }).then(function (r) {
+            if (r.status === 401 || r.status === 403) return { state: 'signedout' };
+            if (r.status === 409) return r.json();
+            if (!r.ok) throw new Error(r.status === 502 ? "Couldn't reach isitaholidaymovie.com. Try again in a minute." : 'Something went wrong. Try again.');
+            return r.status === 204 ? null : r.json();
+        });
+    }
+
+    function el(tag, text, cls) {
+        var e = document.createElement(tag);
+        if (text) e.textContent = text;
+        if (cls) e.className = cls;
+        return e;
+    }
+
+    function button(text, cls, action) {
+        var b = el('button', text, cls);
+        b.type = 'button';
+        b.addEventListener('click', action);
+        return b;
+    }
+
+    function row() {
+        var r = el('div', '', 'row');
+        Array.prototype.forEach.call(arguments, function (c) { r.appendChild(c); });
+        return r;
+    }
+
+    function show(title, parts) {
+        document.getElementById('title').textContent = title;
+        content.textContent = '';
+        parts.forEach(function (p) { if (p.style) p.style.marginBottom = '16px'; content.appendChild(p); });
+    }
+
+    function fail(message) {
+        var e = document.getElementById('error');
+        e.textContent = message || '';
+        e.hidden = !message;
+    }
+
+    function run(work) {
+        busy = true;
+        fail('');
+        content.querySelectorAll('button').forEach(function (b) { b.disabled = true; });
+        return work().catch(function (e) {
+            fail(e instanceof TypeError ? "Couldn't reach your Jellyfin server. Try again." : e.message);
+        }).then(function () {
+            busy = false;
+            content.querySelectorAll('button').forEach(function (b) { b.disabled = false; });
+        });
+    }
+
+    function start() {
+        return run(function () { return call('POST', '/Start').then(render); });
+    }
+
+    function unlink(force) {
+        return run(function () {
+            return call('DELETE', force ? '?force=true' : '').then(function (r) {
+                if (r && r.unsent) return askUnsent(r.unsent);
+                return call('GET', '/Status').then(render);
+            });
+        });
+    }
+
+    function askUnsent(count) {
+        var one = count === 1;
+        show(one ? '1 vote hasn’t been sent' : count + ' votes haven’t been sent', [
+            el('p', (one ? 'It hasn’t' : 'They haven’t') + ' reached isitaholidaymovie.com yet. If you unlink now, ' + (one ? 'it’s' : 'they’re') + ' lost. If you stay linked, Jellyfin keeps trying every 15 minutes, as long as your link works.'),
+            row(button('Keep it linked', 'main', refresh), button('Unlink anyway', '', function () { unlink(true); }))
+        ]);
+    }
+
+    function render(s) {
+        // Drawn again only when something changed, so a refresh never takes the focus away
+        confirming = false;
+        var now = JSON.stringify(s);
+        if (now === shown) return;
+        shown = now;
+        // A link that stopped working can be given up too
+        function actions(first) { return s.relinking ? row(first, button('Unlink', '', confirmUnlink)) : row(first); }
+        document.getElementById('who').hidden = !s.userName;
+        document.getElementById('name').textContent = s.userName || '';
+        if (s.state === 'signedout') {
+            var login = el('a', 'Sign in to Jellyfin', 'main');
+            login.href = root + '/web/';
+            show('Sign in to Jellyfin first', [el('p', 'Sign in as yourself in this browser, then come back to this page.'), row(login, button('I’ve signed in', '', refresh))]);
+        } else if (s.state === 'linked') {
+            var parts = [];
+            if (s.playlists.length) {
+                parts.push(el('p', 'You vote by adding movies to these playlists, now in your Jellyfin on every device you use:'));
+                var list = el('ul');
+                s.playlists.forEach(function (p) { list.appendChild(el('li', p)); });
+                parts.push(list, el('p', 'The playlist you pick is your answer. Take a movie out to take your vote back. Votes reach the site within 15 minutes.'));
+            } else {
+                parts.push(el('p', 'No holiday is in season right now. When one is, two voting playlists will appear in your Jellyfin.'));
+            }
+            var home = el('a', 'Go to Jellyfin', 'main');
+            home.href = root + '/web/';
+            parts.push(row(home, button('Unlink', '', confirmUnlink)));
+            show('You’re linked', parts);
+        } else if (s.state === 'waiting') {
+            var link = el('a', 'Link my account', 'main');
+            link.href = s.verifyUrl;
+            link.target = '_blank';
+            link.rel = 'noopener noreferrer';
+            show(s.relinking ? 'Link your account again' : 'Vote on holiday movies from your playlists', [
+                el('p', (s.relinking ? 'Your link stopped working, so your votes aren’t being sent. ' : 'Link your isitaholidaymovie.com account. ') + 'On the next page, check that you see this code:'),
+                el('p', s.code, 'code'),
+                actions(link),
+                el('p', 'This page updates when you’re done. This server gets a key that can only vote, never your password. You can unlink here at any time.', 'small')
+            ]);
+        } else if (s.state === 'full') {
+            show('Your account has too many keys', [el('p', 'Revoke one under Integrations on your isitaholidaymovie.com profile, then try again.'), actions(button('Try again', 'main', start))]);
+        } else if (s.state === 'expired') {
+            show('That code stopped working', [el('p', 'It expired or was cancelled.'), actions(button('Get a new code', 'main', start))]);
+        } else {
+            show(s.relinking || s.state === 'broken' ? 'Link your account again' : 'Vote on holiday movies from your playlists', [el('p', 'Link your isitaholidaymovie.com account to vote from Jellyfin.'), actions(button('Get a code', 'main', start))]);
+        }
+    }
+
+    function confirmUnlink() {
+        shown = '';
+        show('Unlink your account?', [
+            el('p', 'Your voting playlists go away and Jellyfin stops voting for you. The votes you’ve cast stay on the site.'),
+            row(button('Unlink', 'main', function () { unlink(false); }), button('Keep it linked', '', refresh))
+        ]);
+        confirming = true;
+    }
+
+    var confirming = false;
+
+    function refresh() {
+        confirming = false;
+        return run(function () {
+            return call('GET', '/Status').then(function (s) {
+                render(s);
+                // Straight to a code: it's what people came for
+                return s.state === 'none' || s.state === 'broken' ? call('POST', '/Start').then(render) : null;
+            });
+        });
+    }
+
+    setInterval(function () {
+        if (busy || confirming || document.hidden) return;
+        call('GET', '/Status').then(function (s) { if (!busy && !confirming) render(s); }, function () { });
+    }, 3000);
+    refresh();
+}());
+</script>
+</body>
+</html>

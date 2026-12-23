@@ -24,6 +24,12 @@
                         .hmNote { margin: 0 0 1em 2.2em; opacity: .8; }
                         .hmOption { display: block; margin-bottom: .6em; }
                         .hmGroup { font-weight: 600; margin: 1.2em 0 .6em; opacity: .9; }
+                        .hmAddress { display: flex; flex-wrap: wrap; gap: .5em 1em; align-items: center; margin-bottom: 1em; }
+                        .hmAddress strong { flex: 1 1 14em; min-width: 0; overflow-wrap: anywhere; }
+                        .hmVoters { margin-bottom: 1.5em; }
+                        .hmVoter { display: flex; flex-wrap: wrap; gap: .3em 1em; align-items: center; padding: .4em 0; }
+                        .hmVoter strong { min-width: 7em; }
+                        .hmVoter span.hmVoterState { flex: 1 1 14em; opacity: .85; }
                         .hmGroupNote { margin: -.3em 0 .8em; }
                     </style>
                     <h3 class="sectionTitle">Holidays</h3>
@@ -76,9 +82,9 @@
                     <div class="checkboxContainer checkboxContainer-withDescription">
                         <label class="emby-checkbox-label">
                             <input id="EnableSeasonCollection" type="checkbox" is="emby-checkbox" />
-                            <span>"In season" collection</span>
+                            <span>"Seasonal" collection</span>
                         </label>
-                        <div class="fieldDescription checkboxFieldDescription">One collection for the holidays coming up, such as "In season: Christmas". It goes away when nothing is in season.</div>
+                        <div class="fieldDescription checkboxFieldDescription">One collection for the holidays coming up, such as "Seasonal: Christmas". It goes away when nothing is in season.</div>
                     </div>
 
                     <h3 class="sectionTitle">Count a movie for a holiday when</h3>
@@ -100,6 +106,16 @@
                         <label class="inputLabel inputLabelUnfocused" for="SeasonDays">Days before a holiday its season starts</label>
                         <input id="SeasonDays" type="number" is="emby-input" min="1" max="120" />
                     </div>
+
+                    <h3 class="sectionTitle">Voting</h3>
+                    <p>People on this server can vote on isitaholidaymovie.com by adding movies to a playlist. Each person links their own account, once, on this page:</p>
+                    <div class="hmAddress">
+                        <strong id="LinkAddress"></strong>
+                        <button is="emby-button" type="button" class="raised emby-button" id="CopyLinkAddress"><span>Copy address</span></button>
+                        <a is="emby-linkbutton" class="raised emby-button" id="OpenLinkPage" target="_blank" rel="noopener"><span>Open page</span></a>
+                    </div>
+                    <div class="hmGroup">Who's linked</div>
+                    <div id="Voters" class="hmVoters"></div>
 
                     <h3 class="sectionTitle">Advanced</h3>
                     <div class="inputContainer">
@@ -203,6 +219,66 @@
                 }
             }
 
+            function hmLoadVoters() {
+                var list = document.querySelector('#Voters');
+                ApiClient.getJSON(ApiClient.getUrl('HolidayMeter/Voters')).then(function (voters) {
+                    list.textContent = voters.length ? '' : 'Nobody yet.';
+                    voters.forEach(function (voter) {
+                        var row = document.createElement('div');
+                        row.className = 'hmVoter';
+                        var name = document.createElement('strong');
+                        name.textContent = voter.userName;
+                        var state = document.createElement('span');
+                        state.className = 'hmVoterState';
+                        state.textContent = voter.broken
+                            ? 'Link stopped working. They can link again on the page above.'
+                            : 'Linked since ' + new Date(voter.linkedAt).toLocaleDateString();
+                        var unlink = document.createElement('button');
+                        unlink.type = 'button';
+                        unlink.className = 'raised emby-button';
+                        unlink.textContent = 'Unlink';
+                        unlink.setAttribute('aria-label', 'Unlink ' + voter.userName);
+                        unlink.addEventListener('click', function () {
+                            Dashboard.confirm('Their voting playlists go away. The votes they cast stay on the site.', 'Unlink ' + voter.userName + '?', function (yes) {
+                                if (!yes) return;
+                                unlink.disabled = true;
+                                var url = ApiClient.getUrl('HolidayMeter/Voters/' + voter.userId);
+                                ApiClient.ajax({ type: 'DELETE', url: url }).then(hmLoadVoters, function (response) {
+                                    if (!response || response.status !== 409) return hmLoadVoters();
+                                    // Some of their votes couldn't be sent, so ask before losing them
+                                    return response.json().then(function (left) {
+                                        Dashboard.confirm((left.unsent === 1 ? '1 of their votes hasn\'t' : left.unsent + ' of their votes haven\'t') + ' reached the site yet and would be lost.', 'Unlink ' + voter.userName + ' anyway?', function (sure) {
+                                            if (!sure) return hmLoadVoters();
+                                            ApiClient.ajax({ type: 'DELETE', url: url + '?force=true' }).then(hmLoadVoters, hmLoadVoters);
+                                        });
+                                    });
+                                });
+                            });
+                        });
+                        row.append(name, state, unlink);
+                        list.appendChild(row);
+                    });
+                }, function () {
+                    list.textContent = "Couldn't load who's linked.";
+                });
+            }
+
+            document.querySelector('#CopyLinkAddress').addEventListener('click', function () {
+                var address = document.querySelector('#LinkAddress');
+                var label = this.querySelector('span');
+                // Browsers only allow copying over HTTPS, and many servers are plain HTTP at home
+                function copySelected() {
+                    getSelection().selectAllChildren(address);
+                    label.textContent = document.execCommand('copy') ? 'Copied' : 'Press Ctrl+C to copy';
+                }
+
+                if (navigator.clipboard) {
+                    navigator.clipboard.writeText(address.textContent).then(function () { label.textContent = 'Copied'; }, copySelected);
+                } else {
+                    copySelected();
+                }
+            });
+
             document.querySelectorAll('input[name="HolidaySelection"]').forEach(function (radio) {
                 radio.addEventListener('change', hmRender);
             });
@@ -224,6 +300,10 @@
                         hmRender();
                         Dashboard.hideLoadingMsg();
                     });
+                    var linkAddress = new URL(ApiClient.getUrl('HolidayMeter/Link'), location.href).href;
+                    document.querySelector('#LinkAddress').textContent = linkAddress;
+                    document.querySelector('#OpenLinkPage').href = linkAddress;
+                    hmLoadVoters();
                     ApiClient.getJSON(ApiClient.getUrl('HolidayMeter/Holidays')).then(function (holidays) {
                         HolidayMeterConfig.holidays = holidays;
                         hmRender();

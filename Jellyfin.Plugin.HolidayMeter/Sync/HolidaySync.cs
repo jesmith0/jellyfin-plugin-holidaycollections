@@ -7,6 +7,7 @@ using System.Threading.Tasks;
 using Jellyfin.Data.Enums;
 using Jellyfin.Plugin.HolidayMeter.Api;
 using Jellyfin.Plugin.HolidayMeter.Configuration;
+using Jellyfin.Plugin.HolidayMeter.Voting;
 using MediaBrowser.Controller.Collections;
 using MediaBrowser.Controller.Entities;
 using MediaBrowser.Controller.Entities.Movies;
@@ -18,13 +19,17 @@ namespace Jellyfin.Plugin.HolidayMeter.Sync;
 
 /// <summary>
 /// Downloads each holiday's list and applies it to the library: tags such as "Christmas movie" and
-/// "Technically Christmas", and one "In season" collection that follows the calendar.
+/// "Technically Christmas", and one "Seasonal" collection that follows the calendar.
 /// </summary>
 public sealed class HolidaySync : IDisposable
 {
+    // An id that marks the collection as the plugin's own, kept with its IMDb and TMDb ids
+    private const string CollectionMark = "HolidayMeter";
+
     private readonly ILibraryManager _libraryManager;
     private readonly ICollectionManager _collectionManager;
     private readonly HolidayApiClient _api;
+    private readonly VoteSync _votes;
     private readonly ILogger<HolidaySync> _logger;
 
     // The daily task and the post-scan task can fire together
@@ -36,12 +41,14 @@ public sealed class HolidaySync : IDisposable
     /// <param name="libraryManager">The library manager.</param>
     /// <param name="collectionManager">The collection manager.</param>
     /// <param name="api">The holiday list client.</param>
+    /// <param name="votes">The vote sync, which needs the holidays' dates.</param>
     /// <param name="logger">The logger.</param>
-    public HolidaySync(ILibraryManager libraryManager, ICollectionManager collectionManager, HolidayApiClient api, ILogger<HolidaySync> logger)
+    public HolidaySync(ILibraryManager libraryManager, ICollectionManager collectionManager, HolidayApiClient api, VoteSync votes, ILogger<HolidaySync> logger)
     {
         _libraryManager = libraryManager;
         _collectionManager = collectionManager;
         _api = api;
+        _votes = votes;
         _logger = logger;
     }
 
@@ -61,7 +68,19 @@ public sealed class HolidaySync : IDisposable
             var ledgerPath = Path.Join(plugin.DataFolderPath, "ledger.json");
 
             // Holidays the admin turned off aren't downloaded, so their tags are removed and they leave the collection
-            var holidays = (await _api.GetHolidaysAsync(config.SiteUrl, cancellationToken).ConfigureAwait(false))
+            var listed = await _api.GetHolidaysAsync(config.SiteUrl, cancellationToken).ConfigureAwait(false);
+            IReadOnlyDictionary<string, HolidaySeason> known = new Dictionary<string, HolidaySeason>();
+            try
+            {
+                known = await _votes.RecordHolidaysAsync(listed, cancellationToken).ConfigureAwait(false);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                // Voting's own file can be unreadable or the disk full; tags don't depend on it
+                _logger.LogError(ex, "Holiday Meter couldn't save the holiday dates for voting");
+            }
+
+            var holidays = listed
                 .Where(h => HolidayRules.IsWanted(h, config))
                 .ToList();
             progress.Report(5);
@@ -120,8 +139,10 @@ public sealed class HolidaySync : IDisposable
 
                 var today = DateOnly.FromDateTime(DateTime.Now);
                 var inSeason = holidays
-                    .Where(h => HolidayRules.IsInSeason(h, today, config.SeasonDays))
-                    .OrderBy(h => h.NextDate, StringComparer.Ordinal)
+                    .Select(h => (Holiday: h, Date: HolidayRules.DateOf(h, known.GetValueOrDefault(h.Value)?.Date, today)))
+                    .Where(h => HolidayRules.IsInSeason(h.Date, today, config.SeasonDays))
+                    .OrderBy(h => h.Date)
+                    .Select(h => h.Holiday)
                     .ToList();
                 collected = await UpdateCollectionAsync(movies, QualifiedFor, inSeason, ledger, config, cancellationToken).ConfigureAwait(false);
             }
@@ -134,7 +155,7 @@ public sealed class HolidaySync : IDisposable
 
             progress.Report(100);
             _logger.LogInformation(
-                "Holiday Meter synced {Holidays} holiday lists: {Matched} of {Movies} movies count for a holiday, {Tagged} had their tags changed, {Collected} are in the In season collection",
+                "Holiday Meter synced {Holidays} holiday lists: {Matched} of {Movies} movies count for a holiday, {Tagged} had their tags changed, {Collected} are in the Seasonal collection",
                 holidays.Count,
                 movies.Count(m => QualifiedFor(m).Count > 0),
                 movies.Count,
@@ -203,7 +224,8 @@ public sealed class HolidaySync : IDisposable
 
     /// <summary>
     /// Finds a seasonal collection the plugin made but lost track of, as when its record was damaged, so the plugin
-    /// takes it over instead of making a second one and leaving the first behind for good.
+    /// takes it over instead of making a second one and leaving the first behind for good. It goes by the plugin's mark, not
+    /// the name, which someone could give a collection of their own.
     /// </summary>
     private BoxSet? FindSeasonCollection()
     {
@@ -213,7 +235,7 @@ public sealed class HolidaySync : IDisposable
                 Recursive = true,
             })
             .OfType<BoxSet>()
-            .FirstOrDefault(c => HolidayRules.IsSeasonCollectionName(c.Name));
+            .FirstOrDefault(c => c.HasProviderId(CollectionMark));
         if (found is not null)
         {
             _logger.LogInformation("Holiday Meter took over the collection {Name}, which it had lost track of", found.Name);
@@ -268,7 +290,7 @@ public sealed class HolidaySync : IDisposable
             if (existing is not null)
             {
                 _libraryManager.DeleteItem(existing, new DeleteOptions { DeleteFileLocation = true }, notifyParentItem: true);
-                _logger.LogInformation("Holiday Meter removed its In season collection: nothing is in season");
+                _logger.LogInformation("Holiday Meter removed its Seasonal collection: nothing is in season");
             }
 
             ledger.CollectionId = null;
@@ -282,6 +304,7 @@ public sealed class HolidaySync : IDisposable
             {
                 Name = name,
                 IsLocked = true,
+                ProviderIds = new Dictionary<string, string> { [CollectionMark] = "season" },
                 ItemIdList = wanted.Select(g => g.ToString("N")).ToList(),
             }).ConfigureAwait(false);
             ledger.CollectionId = created.Id;

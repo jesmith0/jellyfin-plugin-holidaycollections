@@ -7,7 +7,9 @@ using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 using Jellyfin.Plugin.HolidayMeter.Configuration;
+using Jellyfin.Plugin.HolidayMeter.Voting;
 using MediaBrowser.Common.Api;
+using MediaBrowser.Controller.Library;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
@@ -24,17 +26,66 @@ namespace Jellyfin.Plugin.HolidayMeter.Api;
 public class HolidayMeterController : ControllerBase
 {
     private readonly HolidayApiClient _api;
+    private readonly VoteStore _store;
+    private readonly LinkService _links;
+    private readonly IUserManager _userManager;
     private readonly ILogger<HolidayMeterController> _logger;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="HolidayMeterController"/> class.
     /// </summary>
     /// <param name="api">The holiday list client.</param>
+    /// <param name="store">The record of links and votes.</param>
+    /// <param name="links">The link service.</param>
+    /// <param name="userManager">The user manager.</param>
     /// <param name="logger">The logger.</param>
-    public HolidayMeterController(HolidayApiClient api, ILogger<HolidayMeterController> logger)
+    public HolidayMeterController(HolidayApiClient api, VoteStore store, LinkService links, IUserManager userManager, ILogger<HolidayMeterController> logger)
     {
         _api = api;
+        _store = store;
+        _links = links;
+        _userManager = userManager;
         _logger = logger;
+    }
+
+    /// <summary>
+    /// Gets who has linked an account to vote with. Their keys are never sent.
+    /// </summary>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>The linked users, by name.</returns>
+    [HttpGet("Voters")]
+    [Produces(MediaTypeNames.Application.Json)]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    public async Task<ActionResult<IEnumerable<Voter>>> GetVoters(CancellationToken cancellationToken)
+    {
+        var state = await _store.GetAsync(cancellationToken).ConfigureAwait(false);
+        return state.Users
+            .Select(u => (User: _userManager.GetUserById(u.Key), Link: u.Value))
+            .Where(u => u.User is not null)
+            .Select(u => new Voter { UserId = u.User!.Id, UserName = u.User.Username, LinkedAt = u.Link.LinkedAt, Broken = u.Link.Broken })
+            .OrderBy(v => v.UserName, StringComparer.OrdinalIgnoreCase)
+            .ToList();
+    }
+
+    /// <summary>
+    /// Unlinks someone and removes their voting playlists. Their votes stay on the site.
+    /// </summary>
+    /// <param name="userId">The Jellyfin user.</param>
+    /// <param name="force">Whether to unlink even if votes are still waiting to be sent.</param>
+    /// <returns>Nothing, 404 when they aren't linked, or 409 with how many votes are still waiting.</returns>
+    [HttpDelete("Voters/{userId}")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    [ProducesResponseType(StatusCodes.Status409Conflict)]
+    public async Task<ActionResult> Unlink([FromRoute] Guid userId, [FromQuery] bool force = false)
+    {
+        var result = await _links.UnlinkAsync(userId, force).ConfigureAwait(false);
+        if (result.Unsent > 0)
+        {
+            return Conflict(new { unsent = result.Unsent });
+        }
+
+        return result.WasLinked ? NoContent() : NotFound();
     }
 
     /// <summary>

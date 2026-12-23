@@ -19,7 +19,7 @@ internal sealed class SyncLedger
     /// <summary>Gets or sets the tags the plugin added, by movie id.</summary>
     public Dictionary<Guid, List<string>> Tags { get; set; } = [];
 
-    /// <summary>Gets or sets the id of the "In season" collection the plugin made, if any.</summary>
+    /// <summary>Gets or sets the id of the "Seasonal" collection the plugin made, if any.</summary>
     public Guid? CollectionId { get; set; }
 
     public static async Task<SyncLedger> LoadAsync(string path, ILogger logger, CancellationToken cancellationToken)

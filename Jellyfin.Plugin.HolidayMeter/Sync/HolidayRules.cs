@@ -12,11 +12,6 @@ namespace Jellyfin.Plugin.HolidayMeter.Sync;
 /// </summary>
 public static class HolidayRules
 {
-    /// <summary>
-    /// The start of every name the seasonal collection takes.
-    /// </summary>
-    public const string CollectionPrefix = "In season: ";
-
     // Limits for the shape tags, chosen against the site's lists in December 2026. "Technically" at a visuals limit of
     // 60 takes in Lethal Weapon, Carol and Kiss Kiss Bang Bang, which 70 would leave out.
     private const int TechnicallyMinVisuals = 60;
@@ -69,23 +64,37 @@ public static class HolidayRules
     }
 
     /// <summary>
-    /// Whether the holiday falls within the next <paramref name="seasonDays"/> days, counting today.
+    /// The holiday's date to go by. The site's clock can be hours ahead of the server's, so on the evening of a holiday it
+    /// may already give next year's date; a holiday known to be today stays today.
     /// </summary>
     /// <param name="holiday">The holiday.</param>
+    /// <param name="known">The date remembered from earlier replies, if any.</param>
+    /// <param name="today">Today's date on the server.</param>
+    /// <returns>The date, or null when it has none.</returns>
+    public static DateOnly? DateOf(HolidayInfo holiday, DateOnly? known, DateOnly today)
+    {
+        if (holiday.Generic)
+        {
+            return null;
+        }
+
+        if (known == today)
+        {
+            return today;
+        }
+
+        return DateOnly.TryParseExact(holiday.NextDate, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var next) ? next : null;
+    }
+
+    /// <summary>
+    /// Whether a holiday's date falls within the next <paramref name="seasonDays"/> days, counting today.
+    /// </summary>
+    /// <param name="date">The holiday's date.</param>
     /// <param name="today">Today's date on the server.</param>
     /// <param name="seasonDays">How many days before the holiday its season starts.</param>
     /// <returns>True when the holiday is in season.</returns>
-    public static bool IsInSeason(HolidayInfo holiday, DateOnly today, int seasonDays)
-    {
-        if (holiday.Generic
-            || !DateOnly.TryParseExact(holiday.NextDate, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var next))
-        {
-            return false;
-        }
-
-        var daysAway = next.DayNumber - today.DayNumber;
-        return daysAway >= 0 && daysAway <= seasonDays;
-    }
+    public static bool IsInSeason(DateOnly? date, DateOnly today, int seasonDays) =>
+        date?.DayNumber - today.DayNumber is int daysAway && daysAway >= 0 && daysAway <= seasonDays;
 
     /// <summary>
     /// The tag for movies that count for a holiday, such as "Christmas movie".
@@ -122,20 +131,12 @@ public static class HolidayRules
     }
 
     /// <summary>
-    /// The seasonal collection's name, such as "In season: Christmas &amp; Hanukkah".
+    /// The seasonal collection's name, such as "Seasonal: Christmas &amp; Hanukkah".
     /// </summary>
     /// <param name="holidays">The holidays in season, soonest first.</param>
     /// <returns>The name.</returns>
     public static string CollectionName(IEnumerable<HolidayInfo> holidays) =>
-        CollectionPrefix + string.Join(" & ", holidays.Select(h => h.Label));
-
-    /// <summary>
-    /// Whether a collection's name is one the seasonal collection takes, such as "In season: Halloween".
-    /// </summary>
-    /// <param name="name">The collection's name.</param>
-    /// <returns>True when it is.</returns>
-    public static bool IsSeasonCollectionName(string? name) =>
-        name is not null && name.StartsWith(CollectionPrefix, StringComparison.Ordinal) && name.Length > CollectionPrefix.Length;
+        "Seasonal: " + string.Join(" & ", holidays.Select(h => h.Label));
 
     // A missing axis reads as null, which fails every comparison, so a rule that needs it never matches
     private static int? AxisScore(HolidayMovie movie, string axis) =>

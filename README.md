@@ -2,7 +2,7 @@
 
 Holiday movie scores and seasonal collections from [Is It a Holiday Movie?](https://isitaholidaymovie.com), right in your Jellyfin library.
 
-> **Early development.** Version 0.1: holiday tags, specialty tags, the "In season" collection and site links work. Voting is still to come.
+> **Early development.** Version 0.1: holiday tags, specialty tags, the "Seasonal" collection, site links and voting work.
 
 ## What it does
 
@@ -10,7 +10,7 @@ Holiday movie scores and seasonal collections from [Is It a Holiday Movie?](http
 - Adds **specialty tags** that say *how* a movie relates to a holiday, even one that doesn't count for it:
   - `Technically Christmas`: the holiday is on screen, but the movie doesn't feel festive. Die Hard, Batman Returns, Iron Man 3.
   - `Halloween vibes`: the movie feels like the holiday without showing it or being about it. Ghostbusters, Corpse Bride, Sleepy Hollow.
-- Keeps one **"In season" collection** that follows the calendar, such as `In season: Christmas` in December. It goes away when no holiday is coming up.
+- Keeps one **"Seasonal" collection** that follows the calendar, such as `Seasonal: Christmas` in December. It goes away when no holiday is coming up.
 - **Links** each movie to its page on isitaholidaymovie.com, beside the IMDb and TMDB links.
 
 It uses every holiday on the site, including ones the site adds later, except any you turn off; or you can pick only the holidays you want. Turning a holiday off removes the tags Holiday Meter added for it.
@@ -25,11 +25,23 @@ It syncs daily at 3 AM and after each library scan. To sync now, run **Sync holi
 
 The plugin keeps a record of the tags and the collection it added, and only ever removes those. A tag you typed yourself stays, even if it's the same as one the plugin uses. A movie whose Tags field is locked is left alone. If the site can't be reached, the sync stops before changing anything.
 
-## Still to come
+## Voting from Jellyfin
 
-- Voting from any Jellyfin app by adding movies to a playlist.
+Anyone on your server can vote on isitaholidaymovie.com from any Jellyfin app, by adding movies to a playlist. Each person votes as themselves, with their own account on the site.
+
+1. Send people the address under **Voting** in the plugin's settings. It's your server's address followed by `/HolidayMeter/Link`.
+2. They open it in a browser where they're signed in to Jellyfin, and link their account. Your server gets a key that can only vote, never their password.
+3. While a holiday is in season, they have two private playlists, such as `🎄 Vote: a Christmas movie` and `🎄 Vote: not a Christmas movie`. The one they add a movie to is their answer.
+
+Adding a movie to the other playlist changes the vote, and taking it out takes the vote back. Deleting a movie from your library, or a whole voting playlist, doesn't take back any votes. Votes are sent every 15 minutes; to send them now, run **Send votes** under Scheduled Tasks.
+
+The playlists appear when a holiday's season starts and go away a week after the holiday. The votes stay on the site. People can unlink on the same page, or on their profile on the site, and you can unlink anyone in the settings. People's keys only ever go to the site they came from, so if you change the Site setting, votes wait until it's changed back. If a link stops working, votes that weren't sent yet wait up to 30 days after the season for the person to link again.
+
+## What it sends
 
 It reads the site's public [holiday lists API](https://isitaholidaymovie.com/developers): it downloads one list per holiday and matches it to your movies by TMDb ID, so your library never leaves your server.
+
+Voting sends only what people choose to send: the TMDb ID of each movie they vote on, the holiday and their answer. Linking also sends their Jellyfin user name and your server's name, so they can recognise the link on their profile. Their keys are kept in the plugin's data folder, and are never shown. On Linux and macOS only the server's own account can read that file; on Windows it has the same permissions as the rest of Jellyfin's data folder.
 
 ## Installing
 

@@ -54,7 +54,7 @@ public class PluginConfiguration : BasePluginConfiguration
     public bool EnableVibesTags { get; set; }
 
     /// <summary>
-    /// Gets or sets a value indicating whether the plugin keeps an "In season" collection.
+    /// Gets or sets a value indicating whether the plugin keeps a "Seasonal" collection.
     /// </summary>
     public bool EnableSeasonCollection { get; set; }
 

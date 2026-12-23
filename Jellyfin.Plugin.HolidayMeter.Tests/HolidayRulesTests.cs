@@ -49,7 +49,7 @@ public class HolidayRulesTests
     public void SeasonStartsThirtyDaysOut(string? nextDate, string today, bool expected)
     {
         var holiday = new HolidayInfo { Value = "christmas", Label = "Christmas", NextDate = nextDate };
-        Assert.Equal(expected, HolidayRules.IsInSeason(holiday, DateOnly.Parse(today, System.Globalization.CultureInfo.InvariantCulture), 30));
+        Assert.Equal(expected, InSeason(holiday, null, DateOnly.Parse(today, System.Globalization.CultureInfo.InvariantCulture)));
     }
 
     [Theory]
@@ -85,8 +85,20 @@ public class HolidayRulesTests
     public void TheGenericHolidayIsNeverInSeason()
     {
         var holiday = new HolidayInfo { Value = "holiday", Label = "Holiday", Generic = true, NextDate = "2026-12-20" };
-        Assert.False(HolidayRules.IsInSeason(holiday, new DateOnly(2026, 12, 20), 30));
+        Assert.False(InSeason(holiday, new DateOnly(2026, 12, 20), new DateOnly(2026, 12, 20)));
     }
+
+    [Theory]
+    [InlineData(25, true)] // 8 PM in New York, already the 26th for the site
+    [InlineData(26, false)] // the next day it's over
+    public void TheHolidayItselfStaysInSeasonWhenTheSiteHasMovedOn(int day, bool expected)
+    {
+        var holiday = new HolidayInfo { Value = "christmas", Label = "Christmas", NextDate = "2027-12-25" };
+        Assert.Equal(expected, InSeason(holiday, new DateOnly(2026, 12, 25), new DateOnly(2026, 12, day)));
+    }
+
+    private static bool InSeason(HolidayInfo holiday, DateOnly? known, DateOnly today) =>
+        HolidayRules.IsInSeason(HolidayRules.DateOf(holiday, known, today), today, 30);
 
     [Fact]
     public void NamesFollowTheHolidayLabel()
@@ -94,19 +106,7 @@ public class HolidayRulesTests
         var christmas = new HolidayInfo { Label = "Christmas" };
         var hanukkah = new HolidayInfo { Label = "Hanukkah" };
         Assert.Equal("Christmas movie", HolidayRules.TagFor(christmas));
-        Assert.Equal("In season: Christmas & Hanukkah", HolidayRules.CollectionName([christmas, hanukkah]));
-    }
-
-    [Theory]
-    [InlineData("In season: Christmas", true)]
-    [InlineData("In season: Christmas & Hanukkah", true)]
-    [InlineData("In season: ", false)]
-    [InlineData("in season: Christmas", false)]
-    [InlineData("Christmas favourites", false)]
-    [InlineData(null, false)]
-    public void RecognisesSeasonCollectionNames(string? name, bool expected)
-    {
-        Assert.Equal(expected, HolidayRules.IsSeasonCollectionName(name));
+        Assert.Equal("Seasonal: Christmas & Hanukkah", HolidayRules.CollectionName([christmas, hanukkah]));
     }
 
     private static HolidayMovie Shaped(int? visuals, int? themes, int? vibe)
