@@ -30,6 +30,7 @@ public sealed class HolidaySync : IDisposable
     private readonly ICollectionManager _collectionManager;
     private readonly HolidayApiClient _api;
     private readonly VoteSync _votes;
+    private readonly SeasonArtwork _artwork;
     private readonly ILogger<HolidaySync> _logger;
 
     // The daily task and the post-scan task can fire together
@@ -42,13 +43,15 @@ public sealed class HolidaySync : IDisposable
     /// <param name="collectionManager">The collection manager.</param>
     /// <param name="api">The holiday list client.</param>
     /// <param name="votes">The vote sync, which needs the holidays' dates.</param>
+    /// <param name="artwork">The collection's images.</param>
     /// <param name="logger">The logger.</param>
-    public HolidaySync(ILibraryManager libraryManager, ICollectionManager collectionManager, HolidayApiClient api, VoteSync votes, ILogger<HolidaySync> logger)
+    public HolidaySync(ILibraryManager libraryManager, ICollectionManager collectionManager, HolidayApiClient api, VoteSync votes, SeasonArtwork artwork, ILogger<HolidaySync> logger)
     {
         _libraryManager = libraryManager;
         _collectionManager = collectionManager;
         _api = api;
         _votes = votes;
+        _artwork = artwork;
         _logger = logger;
     }
 
@@ -87,6 +90,7 @@ public sealed class HolidaySync : IDisposable
 
             // TMDb id to the holidays the movie counts for, and to its shape tags
             var qualified = new Dictionary<string, List<HolidayInfo>>(StringComparer.Ordinal);
+            var scores = new Dictionary<(string TmdbId, string Holiday), int>();
             var shapeTags = new Dictionary<string, List<string>>(StringComparer.Ordinal);
             for (var i = 0; i < holidays.Count; i++)
             {
@@ -99,6 +103,7 @@ public sealed class HolidaySync : IDisposable
                     if (HolidayRules.Qualifies(movie, config))
                     {
                         AddOnce(qualified, key, holiday);
+                        scores[(key, holiday.Value)] = movie.Score ?? 0;
                     }
 
                     foreach (var tag in HolidayRules.ShapeTagsFor(movie, holiday, config))
@@ -119,6 +124,8 @@ public sealed class HolidaySync : IDisposable
             });
             List<HolidayInfo> QualifiedFor(BaseItem movie) =>
                 movie.GetProviderId(MetadataProvider.Tmdb) is string id && qualified.TryGetValue(id, out var forMovie) ? forMovie : [];
+            int ScoreFor(BaseItem movie, HolidayInfo holiday) =>
+                movie.GetProviderId(MetadataProvider.Tmdb) is string id ? scores.GetValueOrDefault((id, holiday.Value)) : 0;
             List<string> TagsFor(BaseItem movie)
             {
                 var tags = config.EnableTags ? QualifiedFor(movie).Select(HolidayRules.TagFor).ToList() : [];
@@ -144,7 +151,7 @@ public sealed class HolidaySync : IDisposable
                     .OrderBy(h => h.Date)
                     .Select(h => h.Holiday)
                     .ToList();
-                collected = await UpdateCollectionAsync(movies, QualifiedFor, inSeason, ledger, config, cancellationToken).ConfigureAwait(false);
+                collected = await UpdateCollectionAsync(movies, QualifiedFor, ScoreFor, inSeason, ledger, config, cancellationToken).ConfigureAwait(false);
                 ledger.Completed = true;
             }
             finally
@@ -252,7 +259,7 @@ public sealed class HolidaySync : IDisposable
                 Recursive = true,
             })
             .OfType<BoxSet>()
-            .FirstOrDefault(c => c.HasProviderId(CollectionMark));
+            .FirstOrDefault(c => c.HasProviderId(CollectionMark) && IsThere(c));
         if (found is not null)
         {
             _logger.LogInformation("Holiday Meter took over the collection {Name}, which it had lost track of", found.Name);
@@ -260,6 +267,11 @@ public sealed class HolidaySync : IDisposable
 
         return found;
     }
+
+    // One deleted while Jellyfin was refreshing it comes back as a ghost: Jellyfin still has it by id, but no longer in the
+    // collections folder.
+    private bool IsThere(BoxSet collection) =>
+        _libraryManager.GetItemIds(new InternalItemsQuery { ItemIds = [collection.Id], AncestorIds = [collection.ParentId], IncludeItemTypes = [BaseItemKind.BoxSet] }).Count > 0;
 
     private static void AddOnce<T>(Dictionary<string, List<T>> map, string key, T value)
     {
@@ -289,6 +301,7 @@ public sealed class HolidaySync : IDisposable
     private async Task<int> UpdateCollectionAsync(
         IReadOnlyList<BaseItem> movies,
         Func<BaseItem, List<HolidayInfo>> qualifiedFor,
+        Func<BaseItem, HolidayInfo, int> scoreFor,
         List<HolidayInfo> inSeason,
         SyncLedger ledger,
         PluginConfiguration config,
@@ -298,7 +311,7 @@ public sealed class HolidaySync : IDisposable
         var wanted = config.EnableSeasonCollection
             ? movies.Where(m => qualifiedFor(m).Any(h => seasonValues.Contains(h.Value))).Select(m => m.Id).ToHashSet()
             : [];
-        var existing = (ledger.CollectionId is Guid id ? _libraryManager.GetItemById(id) as BoxSet : null) ?? FindSeasonCollection();
+        var existing = (ledger.CollectionId is Guid id && _libraryManager.GetItemById(id) is BoxSet known && IsThere(known) ? known : null) ?? FindSeasonCollection();
         ledger.CollectionId = existing?.Id;
 
         // Out of season, the collection goes away rather than sitting empty for months
@@ -315,18 +328,37 @@ public sealed class HolidaySync : IDisposable
         }
 
         var name = HolidayRules.CollectionName(inSeason);
+        var isNew = existing is null;
         if (existing is null)
         {
-            var created = await _collectionManager.CreateCollectionAsync(new CollectionCreationOptions
+            // Made empty, so its images are there before its movies: Jellyfin refreshes it in the background when movies are
+            // added, and can make a collage if there's no poster yet
+            existing = await _collectionManager.CreateCollectionAsync(new CollectionCreationOptions
             {
                 Name = name,
                 IsLocked = true,
                 ProviderIds = new Dictionary<string, string> { [CollectionMark] = "season" },
-                ItemIdList = wanted.Select(g => g.ToString("N")).ToList(),
             }).ConfigureAwait(false);
-            ledger.CollectionId = created.Id;
+            ledger.CollectionId = existing.Id;
             _logger.LogInformation("Holiday Meter made the collection {Name}", name);
-            return wanted.Count;
+        }
+
+        // Two copies of a movie count once
+        var best = movies
+            .Where(m => wanted.Contains(m.Id))
+            .OrderByDescending(m => inSeason.Max(h => scoreFor(m, h)))
+            .ThenBy(m => m.Name, StringComparer.Ordinal)
+            .DistinctBy(m => m.GetProviderId(MetadataProvider.Tmdb))
+            .ToList();
+        try
+        {
+            await _artwork.ApplyAsync(existing, inSeason.Select(h => h.Label).ToList(), best, cancellationToken).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) when (isNew)
+        {
+            // Better without all its images than without movies
+            await _collectionManager.AddToCollectionAsync(existing.Id, wanted).ConfigureAwait(false);
+            throw;
         }
 
         if (!string.Equals(existing.Name, name, StringComparison.Ordinal))

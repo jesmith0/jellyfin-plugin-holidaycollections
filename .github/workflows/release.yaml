@@ -77,7 +77,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          python -c "import yaml; print(yaml.safe_load(open('build.yaml'))['changelog'])" > out/notes.md
+          python -c "import yaml; print('## Release notes\n\n' + yaml.safe_load(open('build.yaml'))['changelog'])" > out/notes.md
           cat >> out/notes.md <<'NOTES'
 
           ### Install

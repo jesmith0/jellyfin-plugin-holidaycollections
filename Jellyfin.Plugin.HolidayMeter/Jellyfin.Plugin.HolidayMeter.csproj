@@ -18,6 +18,10 @@
     <PackageReference Include="Jellyfin.Model" Version="10.11.5">
       <ExcludeAssets>runtime</ExcludeAssets>
     </PackageReference>
+    <!-- For the collection's images; the server provides it, in this version -->
+    <PackageReference Include="SkiaSharp" Version="3.116.1">
+      <ExcludeAssets>runtime;native</ExcludeAssets>
+    </PackageReference>
   </ItemGroup>
 
   <ItemGroup>
@@ -31,6 +35,7 @@
     <EmbeddedResource Include="Configuration\configPage.html" />
     <None Remove="Voting\linkPage.html" />
     <EmbeddedResource Include="Voting\linkPage.html" />
+    <EmbeddedResource Include="Fonts\*" LogicalName="Fonts/%(Filename)%(Extension)" />
   </ItemGroup>
 
   <ItemGroup>
