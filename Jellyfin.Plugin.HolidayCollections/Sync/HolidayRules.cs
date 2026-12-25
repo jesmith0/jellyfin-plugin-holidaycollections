@@ -106,8 +106,8 @@ public static class HolidayRules
     public static string TagFor(HolidayInfo holiday, PluginConfiguration config) => Tag(holiday.Label + " movie", config);
 
     /// <summary>
-    /// Every tag the plugin can give, which it can take for its own without a record of adding them. Without a prefix it's
-    /// none, since anyone could have added those.
+    /// Every tag the plugin can give, to find its own by when the record of them is lost. Without a prefix it's none, since
+    /// anyone could have added those; and not everything that starts with the prefix, which could be a word other tags use.
     /// </summary>
     /// <param name="holidays">All the site's holidays, including ones that are turned off.</param>
     /// <param name="config">The plugin's settings, which have the prefix.</param>

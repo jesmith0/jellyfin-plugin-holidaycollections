@@ -26,7 +26,7 @@ It syncs once when Jellyfin first starts after installing or updating it, then d
 
 ### It only changes what it added
 
-The plugin keeps a record of the tags and the collection it added, and only ever removes those. If the record is lost, it still knows its own tags by their prefix. Without a prefix, a tag that was there first stays yours, even if it's the same as one the plugin uses, but one the plugin added is removed when the movie stops counting, even if you wanted it too. A movie whose Tags field is locked is left alone. If the site can't be reached, the sync stops before changing anything.
+The plugin keeps a record of the tags and the collection it added, and only ever removes those. A tag that was there first stays yours, even if it's the same as one the plugin uses, but one the plugin added is removed when the movie stops counting, even if you wanted it too. If the record is ever lost, the plugin finds its own tags again by their prefix, and can't tell ones you typed exactly the same from its own. A movie whose Tags field is locked is left alone. If the site can't be reached, the sync stops before changing anything.
 
 ## Voting from Jellyfin
 
