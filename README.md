@@ -11,6 +11,8 @@ Holiday movie scores and seasonal collections from [Is It a Holiday Movie?](http
   - `Technically Christmas`: the holiday is on screen, but the movie doesn't feel festive. Die Hard, Batman Returns, Iron Man 3.
   - `Halloween vibes`: the movie feels like the holiday without showing it or being about it. Ghostbusters, Corpse Bride, Sleepy Hollow.
 - Keeps one **"Seasonal" collection** that follows the calendar, such as `Seasonal: Christmas` in December. It goes away when no holiday is coming up. Its poster, backdrops and thumb are made from the images of its top movies, and it has its own logo. If you change or remove one of these images, the plugin leaves that one alone.
+  - Movies you add to it stay, and ones you take out stay out, until the holiday is over, even if you replace their files. The same goes for its description if you change it.
+  - It has the strictest rating of the movies in it, so people whose parental limit is lower don't see it. They still find the other movies by their tags. If you block unrated movies for someone, they can still see the collection, but not the unrated movies in it; its images leave those out.
 - **Links** each movie to its page on isitaholidaymovie.com, beside the IMDb and TMDB links.
 
 It uses every holiday on the site, including ones the site adds later, except any you turn off; or you can pick only the holidays you want. Turning a holiday off removes the tags Holiday Meter added for it.
