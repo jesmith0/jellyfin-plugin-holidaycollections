@@ -13,11 +13,17 @@ public class PluginConfiguration : BasePluginConfiguration
     public const string DefaultSiteUrl = "https://isitaholidaymovie.com";
 
     /// <summary>
+    /// What the plugin's tags start with unless an admin changes it: short for "Is It a Holiday Movie?".
+    /// </summary>
+    public const string DefaultTagPrefix = "iiahm:";
+
+    /// <summary>
     /// Initializes a new instance of the <see cref="PluginConfiguration"/> class.
     /// </summary>
     public PluginConfiguration()
     {
         SiteUrl = DefaultSiteUrl;
+        TagPrefix = DefaultTagPrefix;
         EnableTags = true;
         EnableTechnicallyTags = true;
         EnableVibesTags = true;
@@ -37,18 +43,24 @@ public class PluginConfiguration : BasePluginConfiguration
     public string SiteUrl { get; set; }
 
     /// <summary>
-    /// Gets or sets a value indicating whether movies get tags such as "Christmas movie".
+    /// Gets or sets what each of the plugin's tags starts with, before a space, so they can't be mistaken for anyone else's.
+    /// Empty for no prefix.
+    /// </summary>
+    public string TagPrefix { get; set; }
+
+    /// <summary>
+    /// Gets or sets a value indicating whether movies get tags such as "iiahm: christmas movie".
     /// </summary>
     public bool EnableTags { get; set; }
 
     /// <summary>
-    /// Gets or sets a value indicating whether movies get shape tags such as "Technically Christmas", for movies set at
+    /// Gets or sets a value indicating whether movies get shape tags such as "iiahm: technically christmas", for movies set at
     /// the holiday that don't feel festive.
     /// </summary>
     public bool EnableTechnicallyTags { get; set; }
 
     /// <summary>
-    /// Gets or sets a value indicating whether movies get shape tags such as "Halloween vibes", for movies that feel
+    /// Gets or sets a value indicating whether movies get shape tags such as "iiahm: halloween vibes", for movies that feel
     /// like the holiday without showing it.
     /// </summary>
     public bool EnableVibesTags { get; set; }

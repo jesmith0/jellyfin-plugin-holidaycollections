@@ -6,10 +6,11 @@ Holiday movie scores and seasonal collections from [Is It a Holiday Movie?](http
 
 ## What it does
 
-- **Tags** movies that count for a holiday, such as `Christmas movie`, so you can filter and sort by them in any Jellyfin app.
+- **Tags** movies that count for a holiday, such as `iiahm: christmas movie`, so you can filter and sort by them in any Jellyfin app.
 - Adds **specialty tags** that say *how* a movie relates to a holiday, even one that doesn't count for it:
-  - `Technically Christmas`: the holiday is on screen, but the movie doesn't feel festive. Die Hard, Batman Returns, Iron Man 3.
-  - `Halloween vibes`: the movie feels like the holiday without showing it or being about it. Ghostbusters, Corpse Bride, Sleepy Hollow.
+  - `iiahm: technically christmas`: the holiday is on screen, but the movie doesn't feel festive. Die Hard, Batman Returns, Iron Man 3.
+  - `iiahm: halloween vibes`: the movie feels like the holiday without showing it or being about it. Ghostbusters, Corpse Bride, Sleepy Hollow.
+- Starts its tags with `iiahm:`, short for Is It a Holiday Movie?, so they can't be mixed up with your own. You can change or remove that under **Tag prefix** in the settings, and the tags change at the next sync.
 - Keeps one **"Seasonal" collection** that follows the calendar, such as `Seasonal: Christmas` in December. It goes away when no holiday is coming up. Its poster, backdrops and thumb are made from the images of its top movies, and it has its own logo. If you change or remove one of these images, the plugin leaves that one alone.
   - Movies you add to it stay, and ones you take out stay out, until the holiday is over, even if you replace their files. The same goes for its description if you change it.
   - It has the strictest rating of the movies in it, so people whose parental limit is lower don't see it. They still find the other movies by their tags. If you block unrated movies for someone, they can still see the collection, but not the unrated movies in it; its images leave those out.
@@ -25,7 +26,7 @@ It syncs once when Jellyfin first starts after installing or updating it, then d
 
 ### It only changes what it added
 
-The plugin keeps a record of the tags and the collection it added, and only ever removes those. A tag you typed yourself stays, even if it's the same as one the plugin uses. A movie whose Tags field is locked is left alone. If the site can't be reached, the sync stops before changing anything.
+The plugin keeps a record of the tags and the collection it added, and only ever removes those. If the record is lost, it still knows its own tags by their prefix. Without a prefix, a tag that was there first stays yours, even if it's the same as one the plugin uses, but one the plugin added is removed when the movie stops counting, even if you wanted it too. A movie whose Tags field is locked is left alone. If the site can't be reached, the sync stops before changing anything.
 
 ## Voting from Jellyfin
 

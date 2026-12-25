@@ -56,7 +56,7 @@
                     <div class="checkboxContainer checkboxContainer-withDescription">
                         <label class="emby-checkbox-label">
                             <input id="EnableTags" type="checkbox" is="emby-checkbox" />
-                            <span>"Christmas movie"</span>
+                            <span class="hcTag" data-tag="christmas movie">"iiahm: christmas movie"</span>
                         </label>
                         <div class="fieldDescription checkboxFieldDescription">Movies that count for the holiday. Turning this off removes these tags, and never tags you added yourself.</div>
                     </div>
@@ -66,16 +66,22 @@
                     <div class="checkboxContainer checkboxContainer-withDescription">
                         <label class="emby-checkbox-label">
                             <input id="EnableTechnicallyTags" type="checkbox" is="emby-checkbox" />
-                            <span>"Technically Christmas"</span>
+                            <span class="hcTag" data-tag="technically christmas">"iiahm: technically christmas"</span>
                         </label>
                         <div class="fieldDescription checkboxFieldDescription">Set at the holiday, but not festive. Like Die Hard.</div>
                     </div>
                     <div class="checkboxContainer checkboxContainer-withDescription">
                         <label class="emby-checkbox-label">
                             <input id="EnableVibesTags" type="checkbox" is="emby-checkbox" />
-                            <span>"Christmas vibes"</span>
+                            <span class="hcTag" data-tag="christmas vibes">"iiahm: christmas vibes"</span>
                         </label>
                         <div class="fieldDescription checkboxFieldDescription">Feels like the holiday without showing it. Like Ghostbusters for Halloween.</div>
+                    </div>
+
+                    <div class="hcGroup">Tag prefix</div>
+                    <div class="inputContainer">
+                        <input id="TagPrefix" type="text" is="emby-input" maxlength="40" autocomplete="off" aria-label="Tag prefix" />
+                        <div class="fieldDescription">Goes before each of these tags, so they can't be mixed up with your own. "iiahm" is short for Is It a Holiday Movie? Leave it empty for no prefix, but then they can clash with tags you add yourself. Tags change at the next sync.</div>
                     </div>
 
                     <div class="hcGroup">Collection</div>
@@ -283,11 +289,23 @@
                 radio.addEventListener('change', hcRender);
             });
 
+            // Names the tags the way movies will have them
+            function hcShowTags() {
+                var prefix = document.querySelector('#TagPrefix').value.replace(/\|/g, '').trim();
+                document.querySelectorAll('.hcTag').forEach(function (span) {
+                    span.textContent = '"' + (prefix ? prefix + ' ' : '') + span.dataset.tag + '"';
+                });
+            }
+
+            document.querySelector('#TagPrefix').addEventListener('input', hcShowTags);
+
             document.querySelector('#HolidayCollectionsConfigPage')
                 .addEventListener('pageshow', function() {
                     Dashboard.showLoadingMsg();
                     ApiClient.getPluginConfiguration(HolidayCollectionsConfig.pluginUniqueId).then(function (config) {
                         document.querySelector('#SiteUrl').value = config.SiteUrl;
+                        document.querySelector('#TagPrefix').value = config.TagPrefix || '';
+                        hcShowTags();
                         HolidayCollectionsConfig.checkboxes.forEach(function (id) {
                             document.querySelector('#' + id).checked = config[id];
                         });
@@ -317,6 +335,7 @@
                 .addEventListener('submit', function(e) {
                     Dashboard.showLoadingMsg();
                     ApiClient.getPluginConfiguration(HolidayCollectionsConfig.pluginUniqueId).then(function (config) {
+                        config.TagPrefix = document.querySelector('#TagPrefix').value.trim();
                         config.SiteUrl = document.querySelector('#SiteUrl').value.trim() || 'https://isitaholidaymovie.com';
                         HolidayCollectionsConfig.checkboxes.forEach(function (id) {
                             config[id] = document.querySelector('#' + id).checked;

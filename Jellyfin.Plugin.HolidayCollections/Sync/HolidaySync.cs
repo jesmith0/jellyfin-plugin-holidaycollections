@@ -19,8 +19,8 @@ using Microsoft.Extensions.Logging;
 namespace Jellyfin.Plugin.HolidayCollections.Sync;
 
 /// <summary>
-/// Downloads each holiday's list and applies it to the library: tags such as "Christmas movie" and
-/// "Technically Christmas", and one "Seasonal" collection that follows the calendar.
+/// Downloads each holiday's list and applies it to the library: tags such as "iiahm: christmas movie" and
+/// "iiahm: technically christmas", and one "Seasonal" collection that follows the calendar.
 /// </summary>
 public sealed class HolidaySync : IDisposable
 {
@@ -135,7 +135,7 @@ public sealed class HolidaySync : IDisposable
                 movie.GetProviderId(MetadataProvider.Tmdb) is string id ? scores.GetValueOrDefault((id, holiday.Value)) : 0;
             List<string> TagsFor(BaseItem movie)
             {
-                var tags = config.EnableTags ? QualifiedFor(movie).Select(HolidayRules.TagFor).ToList() : [];
+                var tags = config.EnableTags ? QualifiedFor(movie).Select(h => HolidayRules.TagFor(h, config)).ToList() : [];
                 if (movie.GetProviderId(MetadataProvider.Tmdb) is string id && shapeTags.TryGetValue(id, out var shapes))
                 {
                     tags.AddRange(shapes);
@@ -148,7 +148,7 @@ public sealed class HolidaySync : IDisposable
             int tagged, collected;
             try
             {
-                tagged = await UpdateTagsAsync(movies, TagsFor, ledger, cancellationToken).ConfigureAwait(false);
+                tagged = await UpdateTagsAsync(movies, TagsFor, HolidayRules.RecognizedTags(listed, config), ledger, cancellationToken).ConfigureAwait(false);
                 progress.Report(80);
 
                 var today = DateOnly.FromDateTime(DateTime.Now);
@@ -266,6 +266,7 @@ public sealed class HolidaySync : IDisposable
     private async Task<int> UpdateTagsAsync(
         IReadOnlyList<BaseItem> movies,
         Func<BaseItem, List<string>> tagsFor,
+        IReadOnlySet<string> recognized,
         SyncLedger ledger,
         CancellationToken cancellationToken)
     {
@@ -282,26 +283,18 @@ public sealed class HolidaySync : IDisposable
                 continue;
             }
 
-            var wanted = tagsFor(movie);
-            var tags = movie.Tags.ToList();
-            var toRemove = owned.Where(t => !wanted.Contains(t, StringComparer.Ordinal)).ToList();
-            // A tag already there that the plugin didn't add belongs to someone else, so it isn't recorded as ours
-            var toAdd = wanted.Where(t => !tags.Contains(t, StringComparer.OrdinalIgnoreCase)).ToList();
-
-            tags.RemoveAll(t => toRemove.Contains(t, StringComparer.Ordinal));
-            tags.AddRange(toAdd);
-            var nowOwned = owned.Where(t => wanted.Contains(t, StringComparer.Ordinal)).Concat(toAdd).Distinct(StringComparer.Ordinal).ToList();
-            if (toAdd.Count > 0 || toRemove.Count > 0)
+            var plan = TagPlan.For(movie.Tags, owned, tagsFor(movie), recognized);
+            if (plan.Changed)
             {
                 // Tags about to be added are recorded first and tags about to be removed stay recorded until the write
                 // succeeds, so a failed or cancelled write never leaves a plugin tag that the plugin no longer owns
-                SetOwned(ledger, movie.Id, owned.Concat(toAdd).Distinct(StringComparer.Ordinal).ToList());
-                movie.Tags = [.. tags];
+                SetOwned(ledger, movie.Id, plan.Touched);
+                movie.Tags = [.. plan.Tags];
                 await movie.UpdateToRepositoryAsync(ItemUpdateType.MetadataEdit, cancellationToken).ConfigureAwait(false);
                 changed++;
             }
 
-            SetOwned(ledger, movie.Id, nowOwned);
+            SetOwned(ledger, movie.Id, plan.Owned);
         }
 
         // Movies that left the library take their records with them. One that is only missing from this run's query
