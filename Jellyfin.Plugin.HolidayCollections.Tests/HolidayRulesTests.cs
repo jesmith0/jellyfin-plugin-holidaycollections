@@ -106,8 +106,27 @@ public class HolidayRulesTests
     {
         var christmas = new HolidayInfo { Label = "Christmas" };
         var hanukkah = new HolidayInfo { Label = "Hanukkah" };
-        Assert.Equal("Christmas movie", HolidayRules.TagFor(christmas));
+        Assert.Equal("iiahm: christmas movie", HolidayRules.TagFor(christmas, Defaults));
         Assert.Equal("Seasonal: Christmas & Hanukkah", HolidayRules.CollectionName([christmas, hanukkah]));
+    }
+
+    [Theory]
+    [InlineData("iiahm:", "iiahm: christmas movie")]
+    [InlineData(" Holiday - ", "Holiday - christmas movie")]
+    [InlineData("a|b", "ab christmas movie")] // Jellyfin would split it at the |
+    [InlineData("", "christmas movie")]
+    [InlineData("  ", "christmas movie")]
+    [InlineData(null, "christmas movie")]
+    public void TagsStartWithThePrefix(string? prefix, string expected) =>
+        Assert.Equal(expected, HolidayRules.TagFor(Christmas, new PluginConfiguration { TagPrefix = prefix! }));
+
+    [Fact]
+    public void ItsOwnTagsAreOnlyRecognizedByAPrefix()
+    {
+        Assert.Equal(
+            ["iiahm: christmas movie", "iiahm: technically christmas", "iiahm: christmas vibes"],
+            HolidayRules.RecognizedTags([Christmas], Defaults));
+        Assert.Empty(HolidayRules.RecognizedTags([Christmas], new PluginConfiguration { TagPrefix = " " }));
     }
 
     private static HolidayMovie Shaped(int? visuals, int? themes, int? vibe)
@@ -128,12 +147,12 @@ public class HolidayRulesTests
     }
 
     [Theory]
-    [InlineData(70, 63, 37, "Technically Christmas")] // Die Hard: there's no mistaking the season, little festive feeling
-    [InlineData(60, 10, 49, "Technically Christmas")] // just inside both limits
+    [InlineData(70, 63, 37, "iiahm: technically christmas")] // Die Hard: there's no mistaking the season, little festive feeling
+    [InlineData(60, 10, 49, "iiahm: technically christmas")] // just inside both limits
     [InlineData(59, 10, 10, "")] // not enough of the holiday on screen
     [InlineData(93, 43, 91, "")] // Home Alone: festive, so not just technically
-    [InlineData(45, 20, 90, "Christmas vibes")] // feels like it without showing it
-    [InlineData(10, 18, 70, "Christmas vibes")] // just inside the limit
+    [InlineData(45, 20, 90, "iiahm: christmas vibes")] // feels like it without showing it
+    [InlineData(10, 18, 70, "iiahm: christmas vibes")] // just inside the limit
     [InlineData(10, 18, 69, "")]
     [InlineData(49, 50, 90, "")] // about the holiday, so more than a vibe
     [InlineData(50, 10, 90, "")] // shows the holiday, so more than a vibe
@@ -178,14 +197,14 @@ public class HolidayRulesTests
     public void ShapeTagsFollowTheHolidayLabel()
     {
         var halloween = new HolidayInfo { Value = "halloween", Slug = "halloween", Label = "Halloween" };
-        Assert.Equal(["Technically Halloween"], HolidayRules.ShapeTagsFor(Shaped(80, 10, 20), halloween, Defaults).ToList());
-        Assert.Equal(["Halloween vibes"], HolidayRules.ShapeTagsFor(Shaped(20, 10, 90), halloween, Defaults).ToList());
+        Assert.Equal(["iiahm: technically halloween"], HolidayRules.ShapeTagsFor(Shaped(80, 10, 20), halloween, Defaults).ToList());
+        Assert.Equal(["iiahm: halloween vibes"], HolidayRules.ShapeTagsFor(Shaped(20, 10, 90), halloween, Defaults).ToList());
     }
 
     [Theory]
-    [InlineData(true, true, "Technically Christmas", "Christmas vibes")]
-    [InlineData(true, false, "Technically Christmas", "")]
-    [InlineData(false, true, "", "Christmas vibes")]
+    [InlineData(true, true, "iiahm: technically christmas", "iiahm: christmas vibes")]
+    [InlineData(true, false, "iiahm: technically christmas", "")]
+    [InlineData(false, true, "", "iiahm: christmas vibes")]
     [InlineData(false, false, "", "")]
     public void EachKindOfShapeTagHasItsOwnSwitch(bool technically, bool vibes, string dieHard, string ghostbusters)
     {
