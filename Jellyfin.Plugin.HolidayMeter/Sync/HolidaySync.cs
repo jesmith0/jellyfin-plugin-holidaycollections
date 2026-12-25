@@ -13,6 +13,7 @@ using MediaBrowser.Controller.Entities;
 using MediaBrowser.Controller.Entities.Movies;
 using MediaBrowser.Controller.Library;
 using MediaBrowser.Model.Entities;
+using MediaBrowser.Model.Globalization;
 using Microsoft.Extensions.Logging;
 
 namespace Jellyfin.Plugin.HolidayMeter.Sync;
@@ -31,6 +32,7 @@ public sealed class HolidaySync : IDisposable
     private readonly HolidayApiClient _api;
     private readonly VoteSync _votes;
     private readonly SeasonArtwork _artwork;
+    private readonly ILocalizationManager _localization;
     private readonly ILogger<HolidaySync> _logger;
 
     // The daily task and the post-scan task can fire together
@@ -44,14 +46,16 @@ public sealed class HolidaySync : IDisposable
     /// <param name="api">The holiday list client.</param>
     /// <param name="votes">The vote sync, which needs the holidays' dates.</param>
     /// <param name="artwork">The collection's images.</param>
+    /// <param name="localization">The localization manager, which knows how strict a rating is.</param>
     /// <param name="logger">The logger.</param>
-    public HolidaySync(ILibraryManager libraryManager, ICollectionManager collectionManager, HolidayApiClient api, VoteSync votes, SeasonArtwork artwork, ILogger<HolidaySync> logger)
+    public HolidaySync(ILibraryManager libraryManager, ICollectionManager collectionManager, HolidayApiClient api, VoteSync votes, SeasonArtwork artwork, ILocalizationManager localization, ILogger<HolidaySync> logger)
     {
         _libraryManager = libraryManager;
         _collectionManager = collectionManager;
         _api = api;
         _votes = votes;
         _artwork = artwork;
+        _localization = localization;
         _logger = logger;
     }
 
@@ -343,43 +347,86 @@ public sealed class HolidaySync : IDisposable
             _logger.LogInformation("Holiday Meter made the collection {Name}", name);
         }
 
+        var record = CollectionRecord.Load(existing.Path);
+        var current = existing.GetLinkedChildren().Select(c => c.Id).ToHashSet();
+        // Without a record, as after updating from 0.1.1, what's there counts as the plugin's
+        record.Movies ??= new CollectionMovies { Given = [.. current] };
+        var (toAdd, toRemove) = record.Movies.Plan(current, wanted, movies.Select(m => m.Id).ToHashSet(), inSeason.Select(h => h.Value).ToList());
+        record.Save(existing.Path);
+
         // Two copies of a movie count once
         var best = movies
-            .Where(m => wanted.Contains(m.Id))
+            .Where(m => wanted.Contains(m.Id) && !record.Movies.RemovedByHand.ContainsKey(m.Id))
             .OrderByDescending(m => inSeason.Max(h => scoreFor(m, h)))
             .ThenBy(m => m.Name, StringComparer.Ordinal)
             .DistinctBy(m => m.GetProviderId(MetadataProvider.Tmdb))
             .ToList();
         try
         {
-            await _artwork.ApplyAsync(existing, inSeason.Select(h => h.Label).ToList(), best, cancellationToken).ConfigureAwait(false);
+            await _artwork.ApplyAsync(existing, inSeason.Select(h => h.Label).ToList(), best, record, cancellationToken).ConfigureAwait(false);
         }
         catch (OperationCanceledException) when (isNew)
         {
             // Better without all its images than without movies
-            await _collectionManager.AddToCollectionAsync(existing.Id, wanted).ConfigureAwait(false);
+            await SetMoviesAsync().ConfigureAwait(false);
             throw;
         }
 
-        if (!string.Equals(existing.Name, name, StringComparison.Ordinal))
+        var overview = HolidayRules.CollectionOverview(inSeason);
+        // Someone's own description stays, and so does a blank one if they cleared it
+        var describe = !string.Equals(existing.Overview, overview, StringComparison.Ordinal)
+            && string.Equals(existing.Overview ?? string.Empty, record.Overview ?? string.Empty, StringComparison.Ordinal);
+        if (describe || !string.Equals(existing.Name, name, StringComparison.Ordinal))
         {
             existing.Name = name;
+            existing.Overview = describe ? overview : existing.Overview;
             await existing.UpdateToRepositoryAsync(ItemUpdateType.MetadataEdit, cancellationToken).ConfigureAwait(false);
         }
 
-        var current = existing.GetLinkedChildren().Select(c => c.Id).ToHashSet();
-        var toAdd = wanted.Where(g => !current.Contains(g)).ToList();
-        var toRemove = current.Where(g => !wanted.Contains(g)).ToList();
-        if (toAdd.Count > 0)
+        if (string.Equals(existing.Overview, overview, StringComparison.Ordinal))
         {
-            await _collectionManager.AddToCollectionAsync(existing.Id, toAdd).ConfigureAwait(false);
+            record.Overview = overview;
         }
 
-        if (toRemove.Count > 0)
-        {
-            await _collectionManager.RemoveFromCollectionAsync(existing.Id, toRemove).ConfigureAwait(false);
-        }
+        return await SetMoviesAsync().ConfigureAwait(false);
 
-        return wanted.Count;
+        async Task<int> SetMoviesAsync()
+        {
+            if (toAdd.Count > 0)
+            {
+                await _collectionManager.AddToCollectionAsync(existing.Id, toAdd).ConfigureAwait(false);
+            }
+
+            if (toRemove.Count > 0)
+            {
+                await _collectionManager.RemoveFromCollectionAsync(existing.Id, toRemove).ConfigureAwait(false);
+            }
+
+            record.Movies.Done(toRemove);
+            record.Save(existing.Path);
+            var children = existing.GetLinkedChildren().ToList();
+            await RateAsync(existing, children).ConfigureAwait(false);
+            return children.Count;
+        }
+    }
+
+    // Jellyfin gives a collection its mildest movie's rating each time movies are added. This one's images show movies that
+    // Jellyfin hides from some people, so it gets the strictest.
+    private async Task RateAsync(BoxSet collection, IEnumerable<BaseItem> movies)
+    {
+        var before = collection.OfficialRating;
+        var rating = HolidayRules.StrictestRating(movies.Select(m => string.IsNullOrEmpty(m.CustomRating) ? m.OfficialRating : m.CustomRating), r => _localization.GetRatingScore(r));
+        collection.OfficialRating = rating;
+
+        // What Jellyfin filters by, which it otherwise only works out in a refresh
+        var score = collection.GetParentalRatingScore();
+        if (!string.Equals(before, rating, StringComparison.Ordinal)
+            || collection.InheritedParentalRatingValue != score?.Score
+            || collection.InheritedParentalRatingSubValue != score?.SubScore)
+        {
+            collection.InheritedParentalRatingValue = score?.Score;
+            collection.InheritedParentalRatingSubValue = score?.SubScore;
+            await collection.UpdateToRepositoryAsync(ItemUpdateType.MetadataEdit, CancellationToken.None).ConfigureAwait(false);
+        }
     }
 }
