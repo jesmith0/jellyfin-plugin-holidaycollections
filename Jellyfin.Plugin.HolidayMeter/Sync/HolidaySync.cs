@@ -13,6 +13,7 @@ using MediaBrowser.Controller.Entities;
 using MediaBrowser.Controller.Entities.Movies;
 using MediaBrowser.Controller.Library;
 using MediaBrowser.Model.Entities;
+using MediaBrowser.Model.Globalization;
 using Microsoft.Extensions.Logging;
 
 namespace Jellyfin.Plugin.HolidayMeter.Sync;
@@ -31,7 +32,11 @@ public sealed class HolidaySync : IDisposable
     private readonly HolidayApiClient _api;
     private readonly VoteSync _votes;
     private readonly SeasonArtwork _artwork;
+    private readonly ILocalizationManager _localization;
     private readonly ILogger<HolidaySync> _logger;
+
+    // A change someone makes to the collection is rated right away, even during a sync
+    private readonly SemaphoreSlim _ratingLock = new(1, 1);
 
     // The daily task and the post-scan task can fire together
     private readonly SemaphoreSlim _lock = new(1, 1);
@@ -44,14 +49,16 @@ public sealed class HolidaySync : IDisposable
     /// <param name="api">The holiday list client.</param>
     /// <param name="votes">The vote sync, which needs the holidays' dates.</param>
     /// <param name="artwork">The collection's images.</param>
+    /// <param name="localization">The localization manager, which knows how strict a rating is.</param>
     /// <param name="logger">The logger.</param>
-    public HolidaySync(ILibraryManager libraryManager, ICollectionManager collectionManager, HolidayApiClient api, VoteSync votes, SeasonArtwork artwork, ILogger<HolidaySync> logger)
+    public HolidaySync(ILibraryManager libraryManager, ICollectionManager collectionManager, HolidayApiClient api, VoteSync votes, SeasonArtwork artwork, ILocalizationManager localization, ILogger<HolidaySync> logger)
     {
         _libraryManager = libraryManager;
         _collectionManager = collectionManager;
         _api = api;
         _votes = votes;
         _artwork = artwork;
+        _localization = localization;
         _logger = logger;
     }
 
@@ -178,7 +185,67 @@ public sealed class HolidaySync : IDisposable
     }
 
     /// <inheritdoc />
-    public void Dispose() => _lock.Dispose();
+    public void Dispose()
+    {
+        _lock.Dispose();
+        _ratingLock.Dispose();
+    }
+
+    internal static bool IsOurs(BoxSet collection) => collection.HasProviderId(CollectionMark);
+
+    // Jellyfin gives a collection its mildest movie's rating each time movies are added. This one's images show movies that
+    // Jellyfin hides from some people, so it gets the strictest. Returns how many movies it has.
+    internal async Task<int> RateAsync(Guid collectionId)
+    {
+        await _ratingLock.WaitAsync().ConfigureAwait(false);
+        try
+        {
+            // Fetched again, since what the caller has can be from before the last change
+            if (_libraryManager.GetItemById(collectionId) is not BoxSet collection)
+            {
+                return 0;
+            }
+
+            var movies = collection.GetLinkedChildren();
+            var before = (collection.OfficialRating, collection.InheritedParentalRatingValue, collection.InheritedParentalRatingSubValue, collection.LockedFields);
+            collection.OfficialRating = HolidayRules.StrictestRating(movies.Select(RatingOf), r => _localization.GetRatingScore(r));
+
+            // What Jellyfin filters by, which it otherwise only works out in a refresh
+            var score = collection.GetParentalRatingScore();
+            collection.InheritedParentalRatingValue = score?.Score;
+            collection.InheritedParentalRatingSubValue = score?.SubScore;
+
+            // If someone unlocks the collection itself, a refresh would bring the mildest one back
+            if (!collection.LockedFields.Contains(MetadataField.OfficialRating))
+            {
+                collection.LockedFields = [.. collection.LockedFields, MetadataField.OfficialRating];
+            }
+
+            if (before != (collection.OfficialRating, collection.InheritedParentalRatingValue, collection.InheritedParentalRatingSubValue, collection.LockedFields))
+            {
+                var saved = false;
+                try
+                {
+                    await collection.UpdateToRepositoryAsync(ItemUpdateType.MetadataEdit, CancellationToken.None).ConfigureAwait(false);
+                    saved = true;
+                }
+                finally
+                {
+                    // So the next sync sees that it still has to be saved
+                    if (!saved)
+                    {
+                        (collection.OfficialRating, collection.InheritedParentalRatingValue, collection.InheritedParentalRatingSubValue, collection.LockedFields) = before;
+                    }
+                }
+            }
+
+            return movies.Count;
+        }
+        finally
+        {
+            _ratingLock.Release();
+        }
+    }
 
     // Whether a sync has ever finished. Waits for one that's running.
     internal async Task<bool> HasSyncedAsync(CancellationToken cancellationToken)
@@ -259,13 +326,14 @@ public sealed class HolidaySync : IDisposable
                 Recursive = true,
             })
             .OfType<BoxSet>()
-            .FirstOrDefault(c => c.HasProviderId(CollectionMark) && IsThere(c));
+            .FirstOrDefault(c => IsOurs(c) && IsThere(c));
         if (found is not null)
         {
             _logger.LogInformation("Holiday Meter took over the collection {Name}, which it had lost track of", found.Name);
         }
 
-        return found;
+        // Jellyfin's own copy of it, which adding movies changes
+        return found is null ? null : _libraryManager.GetItemById(found.Id) as BoxSet ?? found;
     }
 
     // One deleted while Jellyfin was refreshing it comes back as a ghost: Jellyfin still has it by id, but no longer in the
@@ -311,11 +379,23 @@ public sealed class HolidaySync : IDisposable
         var wanted = config.EnableSeasonCollection
             ? movies.Where(m => qualifiedFor(m).Any(h => seasonValues.Contains(h.Value))).Select(m => m.Id).ToHashSet()
             : [];
+        var season = inSeason.Select(h => h.Value).ToList();
         var existing = (ledger.CollectionId is Guid id && _libraryManager.GetItemById(id) is BoxSet known && IsThere(known) ? known : null) ?? FindSeasonCollection();
         ledger.CollectionId = existing?.Id;
+        CollectionPlan? plan = null;
+        if (existing is not null && config.EnableSeasonCollection && season.Count > 0)
+        {
+            if (LoadRecord(existing) is not CollectionRecord loaded)
+            {
+                // Without it, people's changes would be undone, so the collection waits for the next sync
+                return await RateAsync(existing.Id).ConfigureAwait(false);
+            }
 
-        // Out of season, the collection goes away rather than sitting empty for months
-        if (wanted.Count == 0)
+            plan = PlanFor(existing, loaded);
+        }
+
+        // Out of season, the collection goes away rather than sitting empty for months. In season, movies people added keep it.
+        if (wanted.Count == 0 && plan?.HasPeoplesMovies != true)
         {
             if (existing is not null)
             {
@@ -343,43 +423,127 @@ public sealed class HolidaySync : IDisposable
             _logger.LogInformation("Holiday Meter made the collection {Name}", name);
         }
 
+        var (record, contents, lastSeason, toAdd, toRemove, _) = plan ?? PlanFor(existing, new CollectionRecord());
+        SaveRecord(record, existing);
+
+        // Jellyfin can hide unrated movies from people who still see a rated collection, so its images leave them out
+        var adding = toAdd.ToHashSet();
+        var removing = toRemove.ToHashSet();
+        var anyRated = existing.GetLinkedChildren().Where(m => !removing.Contains(m.Id)).Concat(movies.Where(m => adding.Contains(m.Id))).Any(IsRated);
+
         // Two copies of a movie count once
         var best = movies
-            .Where(m => wanted.Contains(m.Id))
+            .Where(m => wanted.Contains(m.Id) && !contents.RemovedByHand.ContainsKey(m.Id) && (!anyRated || IsRated(m)))
             .OrderByDescending(m => inSeason.Max(h => scoreFor(m, h)))
             .ThenBy(m => m.Name, StringComparer.Ordinal)
             .DistinctBy(m => m.GetProviderId(MetadataProvider.Tmdb))
             .ToList();
         try
         {
-            await _artwork.ApplyAsync(existing, inSeason.Select(h => h.Label).ToList(), best, cancellationToken).ConfigureAwait(false);
+            await _artwork.ApplyAsync(existing, inSeason.Select(h => h.Label).ToList(), best, record, cancellationToken).ConfigureAwait(false);
+            await DescribeAsync().ConfigureAwait(false);
         }
         catch (OperationCanceledException) when (isNew)
         {
             // Better without all its images than without movies
-            await _collectionManager.AddToCollectionAsync(existing.Id, wanted).ConfigureAwait(false);
+            await SetMoviesAsync().ConfigureAwait(false);
             throw;
         }
 
-        if (!string.Equals(existing.Name, name, StringComparison.Ordinal))
+        return await SetMoviesAsync().ConfigureAwait(false);
+
+        async Task DescribeAsync()
         {
-            existing.Name = name;
-            await existing.UpdateToRepositoryAsync(ItemUpdateType.MetadataEdit, cancellationToken).ConfigureAwait(false);
+            var standard = HolidayRules.CollectionOverview(inSeason);
+            var overview = record.OverviewFor(existing.Overview, standard, lastSeason, season);
+            if (!string.Equals(existing.Overview ?? string.Empty, overview, StringComparison.Ordinal) || !string.Equals(existing.Name, name, StringComparison.Ordinal))
+            {
+                // Noted first, so if this is cut short the text isn't taken for someone's own
+                if (string.Equals(overview, standard, StringComparison.Ordinal))
+                {
+                    record.Overviews = [existing.Overview ?? string.Empty, standard];
+                    SaveRecord(record, existing);
+                }
+
+                existing.Name = name;
+                existing.Overview = overview;
+                await existing.UpdateToRepositoryAsync(ItemUpdateType.MetadataEdit, cancellationToken).ConfigureAwait(false);
+            }
+
+            if (string.Equals(overview, standard, StringComparison.Ordinal))
+            {
+                record.Overviews = [standard];
+            }
         }
 
-        var current = existing.GetLinkedChildren().Select(c => c.Id).ToHashSet();
-        var toAdd = wanted.Where(g => !current.Contains(g)).ToList();
-        var toRemove = current.Where(g => !wanted.Contains(g)).ToList();
-        if (toAdd.Count > 0)
+        CollectionPlan PlanFor(BoxSet collection, CollectionRecord record)
         {
-            await _collectionManager.AddToCollectionAsync(existing.Id, toAdd).ConfigureAwait(false);
+            // Jellyfin gives up on a movie whose file was missing, even once it's back, unless it's told to look again
+            foreach (var link in collection.LinkedChildren.Where(l => l.ItemId == Guid.Empty))
+            {
+                link.ItemId = null;
+            }
+
+            var current = collection.GetLinkedChildren().Select(c => c.Id).ToHashSet();
+            // Without a record, as after updating from 0.1.1, what's there counts as the plugin's
+            record.Movies ??= new CollectionMovies { Given = [.. current] };
+            var lastSeason = record.Movies.Season.Count > 0 ? record.Movies.Season : season;
+            var library = movies.DistinctBy(m => m.Id).ToDictionary(m => m.Id, m => m.GetProviderId(MetadataProvider.Tmdb));
+            var (toAdd, toRemove) = record.Movies.Plan(current, wanted, library, g => library.ContainsKey(g) || _libraryManager.GetItemById(g) is not null, season);
+            var hasPeoples = record.Movies.AddedByHand.Keys.Any(g => current.Contains(g) || toAdd.Contains(g));
+            return new CollectionPlan(record, record.Movies, lastSeason, toAdd, toRemove, hasPeoples);
         }
 
-        if (toRemove.Count > 0)
+        async Task<int> SetMoviesAsync()
         {
-            await _collectionManager.RemoveFromCollectionAsync(existing.Id, toRemove).ConfigureAwait(false);
-        }
+            if (toAdd.Count > 0)
+            {
+                await _collectionManager.AddToCollectionAsync(existing.Id, toAdd).ConfigureAwait(false);
+            }
 
-        return wanted.Count;
+            if (toRemove.Count > 0)
+            {
+                await _collectionManager.RemoveFromCollectionAsync(existing.Id, toRemove).ConfigureAwait(false);
+            }
+
+            contents.Done(toRemove);
+            SaveRecord(record, existing);
+            return await RateAsync(existing.Id).ConfigureAwait(false);
+        }
     }
+
+    // Null when it's there but can't be read right now.
+    private CollectionRecord? LoadRecord(BoxSet collection)
+    {
+        try
+        {
+            return CollectionRecord.Load(collection.Path);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            _logger.LogWarning(ex, "Holiday Meter couldn't read its record in {Folder}, so it leaves the collection as it is until the next sync", collection.Path);
+            return null;
+        }
+    }
+
+    // One that can't be written costs people's changes, not the whole collection.
+    private void SaveRecord(CollectionRecord record, BoxSet collection)
+    {
+        try
+        {
+            record.Save(collection.Path);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            _logger.LogWarning(ex, "Holiday Meter couldn't save its record in {Folder}, so changes people make to the collection may be undone", collection.Path);
+        }
+    }
+
+    // As Jellyfin's parental controls see it: a custom rating comes first, and both can come from the movie's folder or library.
+    private static string? RatingOf(BaseItem movie) =>
+        string.IsNullOrEmpty(movie.CustomRatingForComparison) ? movie.OfficialRatingForComparison : movie.CustomRatingForComparison;
+
+    private bool IsRated(BaseItem movie) => RatingOf(movie) is string rating && !string.IsNullOrWhiteSpace(rating) && _localization.GetRatingScore(rating) is not null;
+
+    private sealed record CollectionPlan(CollectionRecord Record, CollectionMovies Movies, List<string> LastSeason, List<Guid> ToAdd, List<Guid> ToRemove, bool HasPeoplesMovies);
 }

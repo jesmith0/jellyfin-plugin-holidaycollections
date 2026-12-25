@@ -4,6 +4,7 @@ using System.Globalization;
 using System.Linq;
 using Jellyfin.Plugin.HolidayMeter.Api;
 using Jellyfin.Plugin.HolidayMeter.Configuration;
+using MediaBrowser.Model.Entities;
 
 namespace Jellyfin.Plugin.HolidayMeter.Sync;
 
@@ -141,4 +142,31 @@ public static class HolidayRules
     // A missing axis reads as null, which fails every comparison, so a rule that needs it never matches
     private static int? AxisScore(HolidayMovie movie, string axis) =>
         movie.Axes is not null && movie.Axes.TryGetValue(axis, out var found) ? found?.Score : null;
+
+    /// <summary>
+    /// Picks the strictest of some movies' ratings. Ones Jellyfin doesn't know, such as "NR", only count when there are no
+    /// others. Between equally strict ones from different countries, it's the most common.
+    /// </summary>
+    /// <param name="ratings">The movies' ratings.</param>
+    /// <param name="scoreOf">Gives a rating's age, or null for an unknown one.</param>
+    /// <returns>The rating, or null when no movie has one.</returns>
+    public static string? StrictestRating(IEnumerable<string?> ratings, Func<string, ParentalRatingScore?> scoreOf) =>
+        ratings
+            .Where(r => !string.IsNullOrWhiteSpace(r))
+            .GroupBy(r => r!, StringComparer.OrdinalIgnoreCase)
+            .Select(g => (Rating: g.Key, Count: g.Count(), Score: scoreOf(g.Key)))
+            .OrderByDescending(r => r.Score?.Score ?? -1)
+            .ThenByDescending(r => r.Score?.SubScore ?? 0)
+            .ThenByDescending(r => r.Count)
+            .ThenBy(r => r.Rating, StringComparer.Ordinal)
+            .Select(r => r.Rating)
+            .FirstOrDefault();
+
+    /// <summary>
+    /// Writes the "Seasonal" collection's description.
+    /// </summary>
+    /// <param name="inSeason">The holidays in season, soonest first.</param>
+    /// <returns>The description.</returns>
+    public static string CollectionOverview(IReadOnlyList<HolidayInfo> inSeason) =>
+        $"The movies in your library that count for {string.Join(" or ", inSeason.Select(h => h.Label))}, according to isitaholidaymovie.com. The Holiday Meter plugin keeps this collection up to date and changes it with the holidays.";
 }
