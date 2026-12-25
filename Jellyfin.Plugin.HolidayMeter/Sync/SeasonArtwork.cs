@@ -37,7 +37,7 @@ public sealed class SeasonArtwork
     }
 
     // Movies come best first.
-    internal async Task ApplyAsync(BoxSet collection, IReadOnlyList<string> holidays, IReadOnlyList<BaseItem> movies, CancellationToken cancellationToken)
+    internal async Task ApplyAsync(BoxSet collection, IReadOnlyList<string> holidays, IReadOnlyList<BaseItem> movies, CollectionRecord record, CancellationToken cancellationToken)
     {
         var name = string.Join('|', holidays);
         var posters = new Recipe(ImageType.Primary, string.Empty, p => p.Count < 4 ? 1 : 4, p => [(ArtworkPainter.Poster(p), "image/jpeg")]);
@@ -45,7 +45,6 @@ public sealed class SeasonArtwork
         var backdrops = new Recipe(ImageType.Backdrop, string.Empty, _ => 4, p => p.Select(b => (File.ReadAllBytes(b), MimeTypes.GetMimeType(b))).ToList());
         var logo = new Recipe(null, name, _ => 0, _ => [(ArtworkPainter.Logo(holidays), "image/png")]);
 
-        var record = ArtworkRecord.Load(collection.Path);
         foreach (var (kind, recipe) in new[] { (ImageType.Logo, logo), (ImageType.Primary, posters), (ImageType.Thumb, thumb), (ImageType.Backdrop, backdrops) })
         {
             try
@@ -60,7 +59,7 @@ public sealed class SeasonArtwork
         }
     }
 
-    private async Task SetAsync(BoxSet collection, ImageType kind, Recipe recipe, IReadOnlyList<BaseItem> movies, ArtworkRecord record, CancellationToken cancellationToken)
+    private async Task SetAsync(BoxSet collection, ImageType kind, Recipe recipe, IReadOnlyList<BaseItem> movies, CollectionRecord record, CancellationToken cancellationToken)
     {
         var given = record.Images.GetValueOrDefault(kind);
         if (!IsOurs(collection, kind, given))

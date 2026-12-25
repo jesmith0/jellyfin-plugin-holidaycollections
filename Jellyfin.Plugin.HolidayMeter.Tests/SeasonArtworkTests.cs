@@ -127,7 +127,7 @@ public sealed class SeasonArtworkTests : IDisposable
         await ApplyAsync();
         var bare = _movies.Select(m => (BaseItem)new Movie { Id = m.Id, ImageInfos = m.GetImages(ImageType.Primary).ToArray() }).ToList();
 
-        await _artwork.ApplyAsync(_collection, ["Thanksgiving"], bare, CancellationToken.None);
+        await _artwork.ApplyAsync(_collection, ["Thanksgiving"], bare, CollectionRecord.Load(_collection.Path), CancellationToken.None);
         Assert.Equal([1, 1, 0, 0], Counts());
 
         await ApplyAsync();
@@ -142,7 +142,7 @@ public sealed class SeasonArtworkTests : IDisposable
         _collection.RemoveImages(_collection.GetImages(ImageType.Thumb).ToList());
         Give(_collection, ImageType.Thumb, own);
 
-        await _artwork.ApplyAsync(_collection, ["Thanksgiving"], [], CancellationToken.None);
+        await _artwork.ApplyAsync(_collection, ["Thanksgiving"], [], CollectionRecord.Load(_collection.Path), CancellationToken.None);
 
         Assert.Equal([1, 0, 1, 0], Counts());
         Assert.Equal(own, _collection.GetImageInfo(ImageType.Thumb, 0).Path);
@@ -180,7 +180,7 @@ public sealed class SeasonArtworkTests : IDisposable
         }
     }
 
-    private Task ApplyAsync(string holiday = "Christmas") => _artwork.ApplyAsync(_collection, [holiday], _movies, CancellationToken.None);
+    private Task ApplyAsync(string holiday = "Christmas") => _artwork.ApplyAsync(_collection, [holiday], _movies, CollectionRecord.Load(_collection.Path), CancellationToken.None);
 
     private int[] Counts() => _kinds.Select(k => _collection.GetImages(k).Count(i => File.Exists(i.Path))).ToArray();
 

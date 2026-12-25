@@ -4,6 +4,7 @@ using System.Linq;
 using Jellyfin.Plugin.HolidayMeter.Api;
 using Jellyfin.Plugin.HolidayMeter.Configuration;
 using Jellyfin.Plugin.HolidayMeter.Sync;
+using MediaBrowser.Model.Entities;
 using Xunit;
 
 namespace Jellyfin.Plugin.HolidayMeter.Tests;
@@ -192,4 +193,22 @@ public class HolidayRulesTests
         Assert.Equal(dieHard, string.Join(",", HolidayRules.ShapeTagsFor(Shaped(70, 63, 37), Christmas, config)));
         Assert.Equal(ghostbusters, string.Join(",", HolidayRules.ShapeTagsFor(Shaped(45, 20, 90), Christmas, config)));
     }
+
+    [Theory]
+    [InlineData("R", "PG", "R", "G")]
+    [InlineData("TV-14-L", "TV-14", "TV-14-L", "PG")]
+    [InlineData("PG", "NR", null, "PG", "")]
+    [InlineData("NR", null, "NR")]
+    [InlineData("PG-13", "TV-14", "PG-13", "PG-13")]
+    [InlineData(null, null, "")]
+    public void TheCollectionGetsItsStrictestMoviesRating(string? expected, params string?[] ratings) =>
+        Assert.Equal(expected, HolidayRules.StrictestRating(ratings, r => r switch
+        {
+            "G" => new ParentalRatingScore(0, 0),
+            "PG" => new ParentalRatingScore(10, 0),
+            "PG-13" or "TV-14" => new ParentalRatingScore(14, 0),
+            "TV-14-L" => new ParentalRatingScore(14, 1),
+            "R" => new ParentalRatingScore(17, 0),
+            _ => null,
+        }));
 }

@@ -1,0 +1,56 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Text.Json;
+using MediaBrowser.Model.Entities;
+
+namespace Jellyfin.Plugin.HolidayMeter.Sync;
+
+/// <summary>
+/// What the plugin did to its collection, so changes people make themselves are left alone. Kept in the collection's own
+/// folder, so it goes when the collection does and is still there if the ledger is lost.
+/// </summary>
+internal sealed class CollectionRecord
+{
+    // From when it only held the images
+    public const string FileName = "holidaymeter-images.json";
+
+    private static readonly JsonSerializerOptions _jsonOptions = new() { WriteIndented = true };
+
+    /// <summary>Gets or sets the images, by kind.</summary>
+    public Dictionary<ImageType, GivenImage> Images { get; set; } = [];
+
+    /// <summary>Gets or sets which movies the plugin put there, or null when that isn't known yet.</summary>
+    public CollectionMovies? Movies { get; set; }
+
+    /// <summary>Gets or sets the description the plugin wrote.</summary>
+    public string? Overview { get; set; }
+
+    public static CollectionRecord Load(string folder)
+    {
+        var path = Path.Join(folder, FileName);
+        try
+        {
+            return File.Exists(path) ? JsonSerializer.Deserialize<CollectionRecord>(File.ReadAllText(path), _jsonOptions) ?? new CollectionRecord() : new CollectionRecord();
+        }
+        catch (JsonException)
+        {
+            // Then the images there count as someone's own, and the movies as the plugin's
+            return new CollectionRecord();
+        }
+    }
+
+    public void Save(string folder)
+    {
+        var path = Path.Join(folder, FileName);
+        var text = JsonSerializer.Serialize(this, _jsonOptions);
+        if (File.Exists(path) && string.Equals(File.ReadAllText(path), text, StringComparison.Ordinal))
+        {
+            return;
+        }
+
+        var temp = path + ".tmp";
+        File.WriteAllText(temp, text);
+        File.Move(temp, path, overwrite: true);
+    }
+}
