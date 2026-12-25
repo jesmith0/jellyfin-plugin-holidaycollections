@@ -1,4 +1,4 @@
-# Holiday Meter for Jellyfin
+# Holiday Collections for Jellyfin
 
 Holiday movie scores and seasonal collections from [Is It a Holiday Movie?](https://isitaholidaymovie.com), right in your Jellyfin library.
 
@@ -15,7 +15,7 @@ Holiday movie scores and seasonal collections from [Is It a Holiday Movie?](http
   - It has the strictest rating of the movies in it, so people whose parental limit is lower don't see it. They still find the other movies by their tags. If you block unrated movies for someone, they can still see the collection, but not the unrated movies in it; its images leave those out.
 - **Links** each movie to its page on isitaholidaymovie.com, beside the IMDb and TMDB links.
 
-It uses every holiday on the site, including ones the site adds later, except any you turn off; or you can pick only the holidays you want. Turning a holiday off removes the tags Holiday Meter added for it.
+It uses every holiday on the site, including ones the site adds later, except any you turn off; or you can pick only the holidays you want. Turning a holiday off removes the tags Holiday Collections added for it.
 
 A movie counts when at least 60% of voters agree, once it has 5 or more votes. With fewer votes, a holiday score of 70 or more from people's answers counts instead; a score that's only an AI estimate never does. You can change all of these in the plugin's settings.
 
@@ -31,7 +31,7 @@ The plugin keeps a record of the tags and the collection it added, and only ever
 
 Anyone on your server can vote on isitaholidaymovie.com from any Jellyfin app, by adding movies to a playlist. Each person votes as themselves, with their own account on the site.
 
-1. Send people the address under **Voting** in the plugin's settings. It's your server's address followed by `/HolidayMeter/Link`.
+1. Send people the address under **Voting** in the plugin's settings. It's your server's address followed by `/HolidayCollections/Link`.
 2. They open it in a browser where they're signed in to Jellyfin, and link their account. Your server gets a key that can only vote, never their password.
 3. While a holiday is in season, they have two private playlists, such as `🎄 Vote: a Christmas movie` and `🎄 Vote: not a Christmas movie`. The one they add a movie to is their answer.
 
@@ -48,9 +48,9 @@ Voting sends only what people choose to send: the TMDb ID of each movie they vot
 ## Installing
 
 1. In Jellyfin, go to **Dashboard → Plugins → Repositories** (in some versions, **Catalog** and then the ⚙️ button) and add a repository:
-   - Name: `Holiday Meter`
+   - Name: `Holiday Collections`
    - URL: `https://github.com/jesmith0/jellyfin-plugin-holidaymeter/releases/latest/download/manifest.json`
-2. Find **Holiday Meter** in the catalog under Metadata and install it.
+2. Find **Holiday Collections** in the catalog under Metadata and install it.
 3. Restart Jellyfin. The first sync runs by itself once it's back up.
 
 Updates appear in the same catalog.
@@ -69,7 +69,7 @@ dotnet build --configuration Release
 dotnet test --configuration Release
 ```
 
-To try a build without releasing it, copy `Jellyfin.Plugin.HolidayMeter/bin/Release/net9.0/Jellyfin.Plugin.HolidayMeter.dll` into a folder named `HolidayMeter` in your server's `plugins` directory, then restart Jellyfin.
+To try a build without releasing it, copy `Jellyfin.Plugin.HolidayCollections/bin/Release/net9.0/Jellyfin.Plugin.HolidayCollections.dll` into a folder named `HolidayCollections` in your server's `plugins` directory, then restart Jellyfin.
 
 ## Releasing
 
