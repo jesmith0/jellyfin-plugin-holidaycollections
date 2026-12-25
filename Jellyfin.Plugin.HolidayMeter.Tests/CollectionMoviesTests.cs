@@ -91,6 +91,29 @@ public class CollectionMoviesTests
         Assert.Empty(_movies.RemovedByHand);
     }
 
+    [Fact]
+    public void TakingOutOneSomeonePutBackSticks()
+    {
+        Sync([_a, _b]);
+        _collection.Remove(_b);
+        Sync([_a, _b]);
+        _collection.Add(_b);
+        Sync([_a, _b]);
+        _collection.Remove(_b);
+        Assert.Equal([_a], Sync([_a, _b]));
+        Assert.Equal([_a], Sync([_a, _b]));
+    }
+
+    [Fact]
+    public void AChangeJustBeforeAHolidayEndsGoesWithIt()
+    {
+        Sync([_a, _b], "thanksgiving");
+        _collection.Add(_c);
+        _collection.Remove(_b);
+
+        Assert.Equal([_a, _b], Sync([_a, _b], "christmas"));
+    }
+
     // A whole run, with the record saved and loaded again
     private List<Guid> Sync(HashSet<Guid> wanted, params string[] season)
     {

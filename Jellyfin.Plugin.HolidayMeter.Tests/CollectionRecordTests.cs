@@ -1,0 +1,56 @@
+using System.Collections.Generic;
+using Jellyfin.Plugin.HolidayMeter.Sync;
+using Xunit;
+
+namespace Jellyfin.Plugin.HolidayMeter.Tests;
+
+public class CollectionRecordTests
+{
+    private readonly CollectionRecord _record = new();
+    private string? _overview;
+    private List<string>? _last;
+
+    [Fact]
+    public void ThePluginsDescriptionFollowsTheSeason()
+    {
+        Assert.Equal("For halloween", Sync("halloween"));
+        Assert.Equal("For halloween, christmas", Sync("halloween", "christmas"));
+        Assert.Equal("For christmas", Sync("christmas"));
+    }
+
+    [Theory]
+    [InlineData("Our picks")]
+    [InlineData("")]
+    public void SomeonesOwnStaysUntilItsHolidayIsOver(string own)
+    {
+        Sync("halloween");
+        _overview = own;
+        Assert.Equal(own, Sync("halloween", "thanksgiving"));
+        Assert.Equal(own, Sync("halloween", "thanksgiving"));
+        Assert.Equal("For thanksgiving", Sync("thanksgiving"));
+    }
+
+    [Fact]
+    public void ANewOneCountsFromWhenItWasWritten()
+    {
+        Sync("halloween", "thanksgiving");
+        _overview = "First";
+        Sync("thanksgiving");
+        Sync("thanksgiving", "christmas");
+        _overview = "Second";
+        Assert.Equal("Second", Sync("christmas"));
+    }
+
+    private string Sync(params string[] season)
+    {
+        var standard = "For " + string.Join(", ", season);
+        _overview = _record.OverviewFor(_overview, standard, _last ?? [.. season], [.. season]);
+        if (_overview == standard)
+        {
+            _record.Overview = standard;
+        }
+
+        _last = [.. season];
+        return _overview;
+    }
+}
