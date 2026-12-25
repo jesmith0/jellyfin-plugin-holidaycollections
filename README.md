@@ -49,7 +49,7 @@ Voting sends only what people choose to send: the TMDb ID of each movie they vot
 
 1. In Jellyfin, go to **Dashboard → Plugins → Repositories** (in some versions, **Catalog** and then the ⚙️ button) and add a repository:
    - Name: `Holiday Collections`
-   - URL: `https://github.com/jesmith0/jellyfin-plugin-holidaymeter/releases/latest/download/manifest.json`
+   - URL: `https://github.com/jesmith0/jellyfin-plugin-holidaycollections/releases/latest/download/manifest.json`
 2. Find **Holiday Collections** in the catalog under Metadata and install it.
 3. Restart Jellyfin. The first sync runs by itself once it's back up.
 

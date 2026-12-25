@@ -16,7 +16,7 @@ description: >
 category: "Metadata"
 owner: "jesmith0"
 # 1920x1080. Jellyfin crops it to fit each card, so keep everything within the middle 70% of the width and 49% of the height.
-imageUrl: "https://raw.githubusercontent.com/jesmith0/jellyfin-plugin-holidaymeter/master/images/holiday-collections.png"
+imageUrl: "https://raw.githubusercontent.com/jesmith0/jellyfin-plugin-holidaycollections/master/images/holiday-collections.png"
 artifacts:
 - "Jellyfin.Plugin.HolidayCollections.dll"
 changelog: >

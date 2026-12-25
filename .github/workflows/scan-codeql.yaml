@@ -22,4 +22,4 @@ jobs:
       security-events: write
     uses: jellyfin/jellyfin-meta-plugins/.github/workflows/scan-codeql.yaml@master
     with:
-      repository-name: jesmith0/jellyfin-plugin-holidaymeter
+      repository-name: jesmith0/jellyfin-plugin-holidaycollections
