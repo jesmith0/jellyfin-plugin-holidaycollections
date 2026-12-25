@@ -28,23 +28,23 @@ public sealed class SyncLedgerTests : IDisposable
     }
 
     [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
-    public async Task RemembersWhetherASyncFinished(bool completed)
+    [InlineData("0.1.3.0")]
+    [InlineData(null)]
+    public async Task RemembersWhichVersionFinishedASync(string? version)
     {
-        await new SyncLedger { Completed = completed }.SaveAsync(LedgerPath, CancellationToken.None);
+        await new SyncLedger { CompletedBy = version }.SaveAsync(LedgerPath, CancellationToken.None);
 
-        Assert.Equal(completed, (await SyncLedger.LoadAsync(LedgerPath, NullLogger.Instance, CancellationToken.None)).Completed);
+        Assert.Equal(version, (await SyncLedger.LoadAsync(LedgerPath, NullLogger.Instance, CancellationToken.None)).CompletedBy);
     }
 
     [Fact]
-    public async Task NoLedgerOrOneFromBeforeTheMarkIsntFinished()
+    public async Task NoLedgerOrOneFromAnOlderVersionIsntFinished()
     {
-        Assert.False((await SyncLedger.LoadAsync(LedgerPath, NullLogger.Instance, CancellationToken.None)).Completed);
+        Assert.Null((await SyncLedger.LoadAsync(LedgerPath, NullLogger.Instance, CancellationToken.None)).CompletedBy);
 
         Directory.CreateDirectory(_dir);
-        await File.WriteAllTextAsync(LedgerPath, "{\"Tags\":{},\"CollectionId\":null}");
-        Assert.False((await SyncLedger.LoadAsync(LedgerPath, NullLogger.Instance, CancellationToken.None)).Completed);
+        await File.WriteAllTextAsync(LedgerPath, "{\"Tags\":{},\"CollectionId\":null,\"Completed\":true}");
+        Assert.Null((await SyncLedger.LoadAsync(LedgerPath, NullLogger.Instance, CancellationToken.None)).CompletedBy);
     }
 
     [Fact]
@@ -54,13 +54,13 @@ public sealed class SyncLedgerTests : IDisposable
         Assert.False(File.Exists(LedgerPath));
 
         var movie = Guid.NewGuid();
-        var ledger = new SyncLedger { Completed = true, CollectionId = Guid.NewGuid() };
+        var ledger = new SyncLedger { CompletedBy = "0.1.3.0", CollectionId = Guid.NewGuid() };
         ledger.Tags[movie] = ["Christmas movie"];
         await ledger.SaveAsync(LedgerPath, CancellationToken.None);
         SyncLedger.ForgetCompleted(LedgerPath);
 
         var loaded = await SyncLedger.LoadAsync(LedgerPath, NullLogger.Instance, CancellationToken.None);
-        Assert.False(loaded.Completed);
+        Assert.Null(loaded.CompletedBy);
         Assert.Equal(ledger.CollectionId, loaded.CollectionId);
         Assert.Equal(["Christmas movie"], loaded.Tags[movie]);
         Assert.Single(Directory.GetFiles(_dir));
