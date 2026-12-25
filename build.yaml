@@ -1,14 +1,14 @@
 ---
 name: "Holiday Collections"
 guid: "1ecb2223-5432-454c-8640-c2c9ef148281"
-version: "0.1.4.0"
+version: "0.1.5.0"
 targetAbi: "10.11.0.0"
 framework: "net9.0"
 overview: "Holiday movie scores and seasonal collections from Is It a Holiday Movie?"
 description: >
   Tags movies that voters on isitaholidaymovie.com agree are holiday movies,
-  such as "Christmas movie"; adds specialty tags such as "Technically Christmas"
-  for Die Hard and "Halloween vibes" for Ghostbusters; and keeps a
+  such as "iiahm: christmas movie"; adds specialty tags such as "iiahm: technically christmas"
+  for Die Hard and "iiahm: halloween vibes" for Ghostbusters; and keeps a
   "Seasonal" collection that follows the calendar: Halloween in October,
   Christmas in December. People can link their own accounts and vote from any
   Jellyfin app by adding movies to a playlist. It only ever removes tags it
@@ -20,4 +20,6 @@ imageUrl: "https://raw.githubusercontent.com/jesmith0/jellyfin-plugin-holidaycol
 artifacts:
 - "Jellyfin.Plugin.HolidayCollections.dll"
 changelog: >
-  Holiday Meter is now called Holiday Collections.
+  Tags are now lowercase and start with "iiahm:", such as "iiahm: christmas
+  movie", so they can't be mixed up with your own. You can change or remove the
+  prefix in the settings. The first sync after updating replaces the old tags.

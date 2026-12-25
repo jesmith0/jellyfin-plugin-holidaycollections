@@ -1,8 +1,10 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using System.Text.Json.Serialization;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.Extensions.Logging;
@@ -29,11 +31,15 @@ internal sealed class SyncLedger
     /// </summary>
     public string? CompletedBy { get; set; }
 
+    /// <summary>Gets a value indicating whether there was no record, or a damaged one, so this one starts over.</summary>
+    [JsonIgnore]
+    public bool IsNew { get; private init; }
+
     public static async Task<SyncLedger> LoadAsync(string path, ILogger logger, CancellationToken cancellationToken)
     {
         if (!File.Exists(path))
         {
-            return new SyncLedger();
+            return new SyncLedger { IsNew = true };
         }
 
         try
@@ -47,15 +53,25 @@ internal sealed class SyncLedger
         }
         catch (JsonException ex)
         {
-            // Failing every run until someone deletes the file is worse than starting over. A fresh ledger owns
-            // nothing, so the plugin removes nothing: tags it added before stay, as if someone had typed them.
+            // Failing every run until someone deletes the file is worse than starting over. A fresh ledger
+            // only owns the tags that can be recognized: others the plugin added stay, as if someone had typed them.
             var aside = $"{path}.damaged-{DateTime.UtcNow:yyyyMMddHHmmss}";
             File.Move(path, aside, overwrite: true);
             logger.LogWarning(
                 ex,
-                "Holiday Collections' record of the tags it added was damaged, so it was moved to {Aside} and a new one started. Tags it added before won't be removed automatically.",
+                "Holiday Collections' record of the tags it added was damaged, so it was moved to {Aside} and a new one started. Tags with its current prefix are still its own, but others it added before won't be removed automatically.",
                 aside);
-            return new SyncLedger();
+            return new SyncLedger { IsNew = true };
+        }
+    }
+
+    // Takes a movie's tags that are exactly like the plugin's for its own, when there's no record to tell. Only then: with a
+    // record, one that isn't on it is someone else's.
+    public void Recognize(Guid movieId, IEnumerable<string> tags, IReadOnlySet<string> recognized)
+    {
+        if (IsNew && tags.Where(recognized.Contains).Distinct(StringComparer.Ordinal).ToList() is { Count: > 0 } found)
+        {
+            Tags[movieId] = found;
         }
     }
 

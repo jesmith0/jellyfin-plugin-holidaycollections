@@ -98,21 +98,34 @@ public static class HolidayRules
         date?.DayNumber - today.DayNumber is int daysAway && daysAway >= 0 && daysAway <= seasonDays;
 
     /// <summary>
-    /// The tag for movies that count for a holiday, such as "Christmas movie".
+    /// The tag for movies that count for a holiday, such as "iiahm: christmas movie".
     /// </summary>
     /// <param name="holiday">The holiday.</param>
+    /// <param name="config">The plugin's settings, which have the prefix.</param>
     /// <returns>The tag.</returns>
-    public static string TagFor(HolidayInfo holiday) => holiday.Label + " movie";
+    public static string TagFor(HolidayInfo holiday, PluginConfiguration config) => Tag(holiday.Label + " movie", config);
 
     /// <summary>
-    /// The shape tags a movie gets for a holiday: "Technically Christmas" when the holiday is on screen but the movie
-    /// doesn't feel festive, like Die Hard, and "Christmas vibes" when the movie feels like the holiday without showing
+    /// Every tag the plugin can give, to find its own by when the record of them is lost. Without a prefix it's none, since
+    /// anyone could have added those; and not everything that starts with the prefix, which could be a word other tags use.
+    /// </summary>
+    /// <param name="holidays">All the site's holidays, including ones that are turned off.</param>
+    /// <param name="config">The plugin's settings, which have the prefix.</param>
+    /// <returns>The tags.</returns>
+    public static IReadOnlySet<string> RecognizedTags(IEnumerable<HolidayInfo> holidays, PluginConfiguration config) =>
+        PrefixOf(config).Length == 0
+            ? new HashSet<string>()
+            : holidays.SelectMany(h => new[] { TagFor(h, config), TechnicallyTagFor(h, config), VibesTagFor(h, config) }).ToHashSet(StringComparer.Ordinal);
+
+    /// <summary>
+    /// The shape tags a movie gets for a holiday: "technically christmas" when the holiday is on screen but the movie
+    /// doesn't feel festive, like Die Hard, and "christmas vibes" when the movie feels like the holiday without showing
     /// it or being about it, like Ghostbusters for Halloween. Axis scores may be AI guesses: these tags describe what a
     /// movie is like rather than claim it counts for the holiday, and votes replace the guesses as they come in.
     /// </summary>
     /// <param name="movie">The movie's entry in the holiday's list.</param>
     /// <param name="holiday">The holiday.</param>
-    /// <param name="config">The plugin's settings, which turn each kind of shape tag on or off.</param>
+    /// <param name="config">The plugin's settings, which turn each kind of shape tag on or off and have the prefix.</param>
     /// <returns>The tags, none when an axis the rule needs is missing.</returns>
     public static IEnumerable<string> ShapeTagsFor(HolidayMovie movie, HolidayInfo holiday, PluginConfiguration config)
     {
@@ -122,12 +135,12 @@ public static class HolidayRules
 
         if (config.EnableTechnicallyTags && visuals >= TechnicallyMinVisuals && vibe < TechnicallyMaxVibe)
         {
-            yield return "Technically " + holiday.Label;
+            yield return TechnicallyTagFor(holiday, config);
         }
 
         if (config.EnableVibesTags && vibe >= VibesMinVibe && visuals < VibesMaxVisuals && themes < VibesMaxThemes)
         {
-            yield return holiday.Label + " vibes";
+            yield return VibesTagFor(holiday, config);
         }
     }
 
@@ -138,6 +151,20 @@ public static class HolidayRules
     /// <returns>The name.</returns>
     public static string CollectionName(IEnumerable<HolidayInfo> holidays) =>
         "Seasonal: " + string.Join(" & ", holidays.Select(h => h.Label));
+
+    private static string TechnicallyTagFor(HolidayInfo holiday, PluginConfiguration config) => Tag("technically " + holiday.Label, config);
+
+    private static string VibesTagFor(HolidayInfo holiday, PluginConfiguration config) => Tag(holiday.Label + " vibes", config);
+
+    // Lowercase, like the TMDb keywords that most of a library's tags are
+#pragma warning disable CA1308 // It's for people to read, not to compare
+    private static string Tag(string name, PluginConfiguration config) =>
+        (PrefixOf(config) + " " + name.ToLowerInvariant()).TrimStart();
+#pragma warning restore CA1308
+
+    // Jellyfin keeps a movie's tags in one text with | between them, so one in a tag would split it
+    private static string PrefixOf(PluginConfiguration config) =>
+        (config.TagPrefix ?? string.Empty).Replace("|", string.Empty, StringComparison.Ordinal).Trim();
 
     // A missing axis reads as null, which fails every comparison, so a rule that needs it never matches
     private static int? AxisScore(HolidayMovie movie, string axis) =>
