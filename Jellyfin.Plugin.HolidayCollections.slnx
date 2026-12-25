@@ -1,0 +1,4 @@
+<Solution>
+  <Project Path="Jellyfin.Plugin.HolidayCollections/Jellyfin.Plugin.HolidayCollections.csproj" />
+  <Project Path="Jellyfin.Plugin.HolidayCollections.Tests/Jellyfin.Plugin.HolidayCollections.Tests.csproj" />
+</Solution>
