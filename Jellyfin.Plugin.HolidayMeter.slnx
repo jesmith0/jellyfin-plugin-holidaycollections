@@ -1,4 +1,0 @@
-<Solution>
-  <Project Path="Jellyfin.Plugin.HolidayMeter/Jellyfin.Plugin.HolidayMeter.csproj" />
-  <Project Path="Jellyfin.Plugin.HolidayMeter.Tests/Jellyfin.Plugin.HolidayMeter.Tests.csproj" />
-</Solution>

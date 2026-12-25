@@ -46,7 +46,7 @@ jobs:
 
       - name: Build
         run: >
-          dotnet publish Jellyfin.Plugin.HolidayMeter/Jellyfin.Plugin.HolidayMeter.csproj
+          dotnet publish Jellyfin.Plugin.HolidayCollections/Jellyfin.Plugin.HolidayCollections.csproj
           --configuration Release --output out/bin
           -p:Version=${{ steps.version.outputs.version }}
           -p:AssemblyVersion=${{ steps.version.outputs.version }}
@@ -71,7 +71,7 @@ jobs:
           version="${{ steps.version.outputs.version }}"
           python scripts/package.py --version "$version" --bin out/bin --out out/release \
             --previous out/previous/manifest.json \
-            --url "https://github.com/${{ github.repository }}/releases/download/${GITHUB_REF_NAME}/holiday-meter_${version}.zip"
+            --url "https://github.com/${{ github.repository }}/releases/download/${GITHUB_REF_NAME}/holiday-collections_${version}.zip"
 
       - name: Publish
         env:
@@ -81,10 +81,10 @@ jobs:
           cat >> out/notes.md <<'NOTES'
 
           ### Install
-          In Jellyfin, go to Dashboard → Plugins → Repositories (Catalog → ⚙️ in some versions), add this repository URL, then install **Holiday Meter** from the catalog:
+          In Jellyfin, go to Dashboard → Plugins → Repositories (Catalog → ⚙️ in some versions), add this repository URL, then install **Holiday Collections** from the catalog:
 
           ```
           https://github.com/${{ github.repository }}/releases/latest/download/manifest.json
           ```
           NOTES
-          gh release create "$GITHUB_REF_NAME" out/release/* --title "Holiday Meter $GITHUB_REF_NAME" --notes-file out/notes.md
+          gh release create "$GITHUB_REF_NAME" out/release/* --title "Holiday Collections $GITHUB_REF_NAME" --notes-file out/notes.md

@@ -2,7 +2,7 @@
 """Packages a built plugin for a Jellyfin plugin repository.
 
 Writes two files to the output folder:
-  holiday-meter_<version>.zip  the plugin's files and card image, plus the meta.json Jellyfin reads
+  holiday-collections_<version>.zip  the plugin's files and card image, plus the meta.json Jellyfin reads
   manifest.json                the repository manifest: this version first, then every earlier one
 
 Usage: package.py --version 0.1.0.0 --bin <folder with the built DLL> --out <folder>
@@ -56,7 +56,7 @@ def main() -> None:
     }
 
     args.out.mkdir(parents=True, exist_ok=True)
-    zip_path = args.out / f"holiday-meter_{args.version}.zip"
+    zip_path = args.out / f"holiday-collections_{args.version}.zip"
     with zipfile.ZipFile(zip_path, "w", zipfile.ZIP_DEFLATED) as archive:
         for artifact in config["artifacts"]:
             source = args.bin / artifact
