@@ -24,8 +24,10 @@ internal sealed class CollectionRecord
     /// <summary>Gets or sets which movies the plugin put there, or null when that isn't known yet.</summary>
     public CollectionMovies? Movies { get; set; }
 
-    /// <summary>Gets or sets the description the plugin wrote.</summary>
-    public string? Overview { get; set; }
+    /// <summary>
+    /// Gets or sets the description the plugin wrote. While it's being changed, that's both the old and the new one.
+    /// </summary>
+    public List<string> Overviews { get; set; } = [];
 
     /// <summary>Gets or sets the description someone wrote instead.</summary>
     public string? OwnOverview { get; set; }
@@ -51,7 +53,8 @@ internal sealed class CollectionRecord
     public string OverviewFor(string? current, string overview, List<string> lastSeason, List<string> season)
     {
         current ??= string.Empty;
-        if (!string.Equals(current, overview, StringComparison.Ordinal) && !string.Equals(current, Overview ?? string.Empty, StringComparison.Ordinal))
+        var isOurs = Overviews.Count == 0 ? current.Length == 0 : Overviews.Contains(current);
+        if (!isOurs && !string.Equals(current, overview, StringComparison.Ordinal))
         {
             if (!string.Equals(current, OwnOverview, StringComparison.Ordinal))
             {

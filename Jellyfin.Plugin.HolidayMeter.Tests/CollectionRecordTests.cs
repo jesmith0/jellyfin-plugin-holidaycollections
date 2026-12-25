@@ -41,13 +41,25 @@ public class CollectionRecordTests
         Assert.Equal("Second", Sync("christmas"));
     }
 
+    [Fact]
+    public void OneItWasJustChangingIsStillThePlugins()
+    {
+        Sync("halloween");
+        _record.Overviews = ["For halloween", "For halloween, thanksgiving"];
+        Assert.Equal("For thanksgiving", Sync("thanksgiving"));
+
+        _record.Overviews = ["For thanksgiving", "For christmas"];
+        _overview = "For christmas";
+        Assert.Equal("For christmas, easter", Sync("christmas", "easter"));
+    }
+
     private string Sync(params string[] season)
     {
         var standard = "For " + string.Join(", ", season);
         _overview = _record.OverviewFor(_overview, standard, _last ?? [.. season], [.. season]);
         if (_overview == standard)
         {
-            _record.Overview = standard;
+            _record.Overviews = [standard];
         }
 
         _last = [.. season];
