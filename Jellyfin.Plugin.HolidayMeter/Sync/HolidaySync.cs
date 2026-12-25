@@ -159,13 +159,13 @@ public sealed class HolidaySync : IDisposable
                     .Select(h => h.Holiday)
                     .ToList();
                 collected = await UpdateCollectionAsync(movies, QualifiedFor, ScoreFor, inSeason, ledger, config, cancellationToken).ConfigureAwait(false);
-                ledger.Completed = true;
+                ledger.CompletedBy = plugin.Version.ToString();
             }
             finally
             {
                 // Saved even when the run is cancelled or fails partway: tags already added must stay recorded as the
                 // plugin's, or the next run would take them for someone else's and never remove them
-                ledger.Completed &= !plugin.IsUninstalled;
+                ledger.CompletedBy = plugin.IsUninstalled ? null : ledger.CompletedBy;
                 await ledger.SaveAsync(ledgerPath, CancellationToken.None).ConfigureAwait(false);
             }
 
@@ -247,14 +247,15 @@ public sealed class HolidaySync : IDisposable
         }
     }
 
-    // Whether a sync has ever finished. Waits for one that's running.
+    // Whether this version of the plugin has finished a sync. Waits for one that's running.
     internal async Task<bool> HasSyncedAsync(CancellationToken cancellationToken)
     {
         var plugin = Plugin.Instance ?? throw new InvalidOperationException("Holiday Meter isn't loaded");
         await _lock.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            return (await SyncLedger.LoadAsync(plugin.LedgerPath, _logger, cancellationToken).ConfigureAwait(false)).Completed;
+            var ledger = await SyncLedger.LoadAsync(plugin.LedgerPath, _logger, cancellationToken).ConfigureAwait(false);
+            return string.Equals(ledger.CompletedBy, plugin.Version.ToString(), StringComparison.Ordinal);
         }
         finally
         {

@@ -9,8 +9,8 @@ using Microsoft.Extensions.Logging;
 namespace Jellyfin.Plugin.HolidayMeter.Sync;
 
 /// <summary>
-/// Runs the sync once when Jellyfin starts with the plugin newly installed, so its tags don't wait for the next library
-/// scan or 3 AM. Until a sync has finished, each start tries again.
+/// Runs the sync once when Jellyfin starts with the plugin newly installed or updated, so its tags and a new version's
+/// changes don't wait for the next library scan or 3 AM. Until a sync has finished, each start tries again.
 /// </summary>
 public sealed class FirstSync : BackgroundService
 {
@@ -47,7 +47,7 @@ public sealed class FirstSync : BackgroundService
         {
             if (!await _sync.HasSyncedAsync(stoppingToken).ConfigureAwait(false))
             {
-                _logger.LogInformation("Holiday Meter hasn't finished a sync yet, so it's syncing now");
+                _logger.LogInformation("This version of Holiday Meter hasn't finished a sync yet, so it's syncing now");
                 _taskManager.QueueIfNotRunning<HolidaySyncTask>();
             }
         }

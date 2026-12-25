@@ -24,10 +24,10 @@ internal sealed class SyncLedger
     public Guid? CollectionId { get; set; }
 
     /// <summary>
-    /// Gets or sets a value indicating whether a sync has finished since the plugin was installed. The ledger is also saved
-    /// by ones that didn't.
+    /// Gets or sets the version of the plugin that last finished a sync, or null when none has since it was installed. The
+    /// ledger is also saved by syncs that didn't finish.
     /// </summary>
-    public bool Completed { get; set; }
+    public string? CompletedBy { get; set; }
 
     public static async Task<SyncLedger> LoadAsync(string path, ILogger logger, CancellationToken cancellationToken)
     {
@@ -64,7 +64,7 @@ internal sealed class SyncLedger
     {
         if (File.Exists(path) && JsonNode.Parse(File.ReadAllText(path)) is JsonObject ledger)
         {
-            ledger[nameof(Completed)] = false;
+            ledger[nameof(CompletedBy)] = null;
             var temp = path + ".uninstall.tmp";
             File.WriteAllText(temp, ledger.ToJsonString(_jsonOptions));
             File.Move(temp, path, overwrite: true);
