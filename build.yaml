@@ -20,5 +20,4 @@ imageUrl: "https://raw.githubusercontent.com/jesmith0/jellyfin-plugin-holidaycol
 artifacts:
 - "Jellyfin.Plugin.HolidayCollections.dll"
 changelog: >
-  Holiday Meter is now called Holiday Collections. If you have Holiday Meter,
-  uninstall it before installing this.
+  Holiday Meter is now called Holiday Collections.
