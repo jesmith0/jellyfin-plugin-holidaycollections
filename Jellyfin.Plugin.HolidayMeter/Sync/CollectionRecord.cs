@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Text.Json;
 using MediaBrowser.Model.Entities;
 
@@ -26,6 +27,12 @@ internal sealed class CollectionRecord
     /// <summary>Gets or sets the description the plugin wrote.</summary>
     public string? Overview { get; set; }
 
+    /// <summary>Gets or sets the description someone wrote instead.</summary>
+    public string? OwnOverview { get; set; }
+
+    /// <summary>Gets or sets the holidays that were in season when they did.</summary>
+    public List<string> OwnOverviewSeason { get; set; } = [];
+
     public static CollectionRecord Load(string folder)
     {
         var path = Path.Join(folder, FileName);
@@ -38,6 +45,27 @@ internal sealed class CollectionRecord
             // Then the images there count as someone's own, and the movies as the plugin's
             return new CollectionRecord();
         }
+    }
+
+    // The description to have. Someone's own stays, and so does a blank one if they cleared it, until its season is over.
+    public string OverviewFor(string? current, string overview, List<string> lastSeason, List<string> season)
+    {
+        current ??= string.Empty;
+        if (!string.Equals(current, overview, StringComparison.Ordinal) && !string.Equals(current, Overview ?? string.Empty, StringComparison.Ordinal))
+        {
+            if (!string.Equals(current, OwnOverview, StringComparison.Ordinal))
+            {
+                (OwnOverview, OwnOverviewSeason) = (current, lastSeason);
+            }
+
+            if (OwnOverviewSeason.Intersect(season, StringComparer.Ordinal).Any())
+            {
+                return current;
+            }
+        }
+
+        (OwnOverview, OwnOverviewSeason) = (null, []);
+        return overview;
     }
 
     public void Save(string folder)

@@ -22,11 +22,31 @@ internal sealed class CollectionMovies
     /// <summary>Gets or sets what people took out, with the holidays in season then.</summary>
     public Dictionary<Guid, List<string>> RemovedByHand { get; set; } = [];
 
+    /// <summary>Gets or sets the holidays in season at the last run. Changes noticed now were made since then.</summary>
+    public List<string> Season { get; set; } = [];
+
     // Works out what people changed since the last run, and what's left for the plugin to change. Library is every movie on
     // the server: one that's gone from it wasn't taken out by anyone.
     public (List<Guid> ToAdd, List<Guid> ToRemove) Plan(HashSet<Guid> current, HashSet<Guid> wanted, HashSet<Guid> library, List<string> season)
     {
+        var madeIn = Season.Count > 0 ? Season : season;
+        Season = season;
         Given.UnionWith(Adding.Where(current.Contains));
+
+        foreach (var id in Given.Concat(AddedByHand.Keys).Where(g => !current.Contains(g) && wanted.Contains(g) && library.Contains(g)))
+        {
+            RemovedByHand.TryAdd(id, madeIn);
+        }
+
+        foreach (var id in AddedByHand.Keys.Where(g => !current.Contains(g)).ToList())
+        {
+            AddedByHand.Remove(id);
+        }
+
+        foreach (var id in current.Where(g => !Given.Contains(g)))
+        {
+            AddedByHand.TryAdd(id, madeIn);
+        }
 
         // After its season, what someone added is treated like the rest
         foreach (var id in Expired(AddedByHand))
@@ -38,21 +58,6 @@ internal sealed class CollectionMovies
         foreach (var id in Expired(RemovedByHand).Concat(RemovedByHand.Keys.Where(current.Contains)).ToList())
         {
             RemovedByHand.Remove(id);
-        }
-
-        foreach (var id in Given.Where(g => !current.Contains(g) && wanted.Contains(g) && library.Contains(g)))
-        {
-            RemovedByHand.TryAdd(id, season);
-        }
-
-        foreach (var id in AddedByHand.Keys.Where(g => !current.Contains(g)).ToList())
-        {
-            AddedByHand.Remove(id);
-        }
-
-        foreach (var id in current.Where(g => !Given.Contains(g)))
-        {
-            AddedByHand.TryAdd(id, season);
         }
 
         Given.IntersectWith(current);

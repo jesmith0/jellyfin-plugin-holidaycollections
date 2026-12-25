@@ -21,6 +21,5 @@ artifacts:
 - "Jellyfin.Plugin.HolidayMeter.dll"
 changelog: >
   The "Seasonal" collection now has its strictest movie's rating instead of its
-  mildest, so parental controls hide it from people who can't watch everything
-  in it. Movies you add to it stay, and ones you take out stay out, until the
+  mildest, so people whose parental limit is lower don't see it. Movies you add to it stay, and ones you take out stay out, until the
   holiday is over. It also has a description, which you can change.
