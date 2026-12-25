@@ -145,10 +145,17 @@ public sealed class HolidaySync : IDisposable
             }
 
             var ledger = await SyncLedger.LoadAsync(ledgerPath, _logger, cancellationToken).ConfigureAwait(false);
+            // All of them before any are changed, so a sync that stops partway has them on record
+            var recognized = HolidayRules.RecognizedTags(listed, config);
+            foreach (var movie in movies)
+            {
+                ledger.Recognize(movie.Id, movie.Tags, recognized);
+            }
+
             int tagged, collected;
             try
             {
-                tagged = await UpdateTagsAsync(movies, TagsFor, HolidayRules.RecognizedTags(listed, config), ledger, cancellationToken).ConfigureAwait(false);
+                tagged = await UpdateTagsAsync(movies, TagsFor, ledger, cancellationToken).ConfigureAwait(false);
                 progress.Report(80);
 
                 var today = DateOnly.FromDateTime(DateTime.Now);
@@ -266,7 +273,6 @@ public sealed class HolidaySync : IDisposable
     private async Task<int> UpdateTagsAsync(
         IReadOnlyList<BaseItem> movies,
         Func<BaseItem, List<string>> tagsFor,
-        IReadOnlySet<string> recognized,
         SyncLedger ledger,
         CancellationToken cancellationToken)
     {
@@ -283,7 +289,7 @@ public sealed class HolidaySync : IDisposable
                 continue;
             }
 
-            var plan = TagPlan.For(movie.Tags, owned, tagsFor(movie), recognized);
+            var plan = TagPlan.For(movie.Tags, owned, tagsFor(movie));
             if (plan.Changed)
             {
                 // Tags about to be added are recorded first and tags about to be removed stay recorded until the write

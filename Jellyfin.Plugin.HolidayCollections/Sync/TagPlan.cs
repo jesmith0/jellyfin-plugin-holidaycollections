@@ -13,11 +13,8 @@ namespace Jellyfin.Plugin.HolidayCollections.Sync;
 /// <param name="Changed">Whether the movie has to be saved.</param>
 internal sealed record TagPlan(List<string> Tags, List<string> Owned, List<string> Touched, bool Changed)
 {
-    // Tags are the plugin's when they're on record. With a prefix, its own exact tags are too, so they don't stay for good if
-    // the record is lost. Not everything that starts with the prefix: someone could set it to a word their other tags use.
-    public static TagPlan For(IReadOnlyList<string> current, IReadOnlyList<string> recorded, IReadOnlyList<string> wanted, IReadOnlySet<string> recognized)
+    public static TagPlan For(IReadOnlyList<string> current, IReadOnlyList<string> owned, IReadOnlyList<string> wanted)
     {
-        var owned = recorded.Concat(current.Where(recognized.Contains)).Distinct(StringComparer.Ordinal).ToList();
         var toRemove = owned.Except(wanted, StringComparer.Ordinal).ToHashSet(StringComparer.Ordinal);
         var tags = current.Where(t => !toRemove.Contains(t)).ToList();
 

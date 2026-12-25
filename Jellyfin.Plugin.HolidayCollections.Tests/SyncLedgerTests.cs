@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
@@ -81,6 +82,29 @@ public sealed class SyncLedgerTests : IDisposable
         Assert.False(File.Exists(LedgerPath));
         var aside = Assert.Single(Directory.GetFiles(_dir, "ledger.json.damaged-*"));
         Assert.Equal(contents, await File.ReadAllTextAsync(aside));
+    }
+
+    [Fact]
+    public async Task ItsTagsAreOnlyRecognizedWhenTheRecordIsMissingOrDamaged()
+    {
+        var movie = Guid.NewGuid();
+        string[] tags = ["heist", "iiahm: christmas movie", "iiahm: my own"];
+        var recognized = new HashSet<string> { "iiahm: christmas movie", "iiahm: christmas vibes" };
+        Task<SyncLedger> Load() => SyncLedger.LoadAsync(LedgerPath, NullLogger.Instance, CancellationToken.None);
+
+        var missing = await Load();
+        missing.Recognize(movie, tags, recognized);
+        Assert.Equal(["iiahm: christmas movie"], missing.Tags[movie]);
+
+        await new SyncLedger().SaveAsync(LedgerPath, CancellationToken.None);
+        var intact = await Load();
+        intact.Recognize(movie, tags, recognized);
+        Assert.Empty(intact.Tags);
+
+        await File.WriteAllTextAsync(LedgerPath, "not json");
+        var damaged = await Load();
+        damaged.Recognize(movie, tags, recognized);
+        Assert.Equal(["iiahm: christmas movie"], damaged.Tags[movie]);
     }
 
     public void Dispose()
