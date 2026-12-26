@@ -101,12 +101,12 @@
                     <div class="inputContainer">
                         <label class="inputLabel inputLabelUnfocused" for="MinVotes">Votes needed to decide</label>
                         <input id="MinVotes" type="number" is="emby-input" min="1" />
-                        <div class="fieldDescription">With fewer votes, the holiday score decides instead.</div>
+                        <div class="fieldDescription">With fewer votes, the movie's scores decide instead.</div>
                     </div>
                     <div class="inputContainer">
-                        <label class="inputLabel inputLabelUnfocused" for="MinScore">Holiday score needed (0–100)</label>
-                        <input id="MinScore" type="number" is="emby-input" min="0" max="100" />
-                        <div class="fieldDescription">Only scores from people's answers count; a score that's only an AI estimate never does.</div>
+                        <label class="inputLabel inputLabelUnfocused" for="MinAverage">Average score needed (0–100)</label>
+                        <input id="MinAverage" type="number" is="emby-input" min="0" max="100" />
+                        <div class="fieldDescription">The average of the movie's visuals, themes and tradition scores. These can be the site's AI estimates until enough people answer.</div>
                     </div>
                     <div class="inputContainer">
                         <label class="inputLabel inputLabelUnfocused" for="SeasonDays">Days before a holiday its season starts</label>
@@ -141,7 +141,7 @@
             var HolidayCollectionsConfig = {
                 pluginUniqueId: '1ecb2223-5432-454c-8640-c2c9ef148281',
                 checkboxes: ['EnableTags', 'EnableTechnicallyTags', 'EnableVibesTags', 'EnableSeasonCollection'],
-                numbers: ['MinAgreePercent', 'MinVotes', 'MinScore', 'SeasonDays'],
+                numbers: ['MinAgreePercent', 'MinVotes', 'MinAverage', 'SeasonDays'],
                 // The site's holidays, by key, once loaded; and the two lists being edited
                 holidays: null,
                 lists: { AllExcept: [], OnlyPicked: [] }

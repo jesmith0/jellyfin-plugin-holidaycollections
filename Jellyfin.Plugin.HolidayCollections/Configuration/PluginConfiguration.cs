@@ -30,7 +30,7 @@ public class PluginConfiguration : BasePluginConfiguration
         EnableSeasonCollection = true;
         MinVotes = 5;
         MinAgreePercent = 60;
-        MinScore = 70;
+        MinAverage = 50;
         SeasonDays = 30;
         HolidaySelection = HolidaySelection.AllExcept;
         ExcludedHolidays = [];
@@ -81,9 +81,9 @@ public class PluginConfiguration : BasePluginConfiguration
     public int MinAgreePercent { get; set; }
 
     /// <summary>
-    /// Gets or sets the holiday score a movie with too few votes needs to count.
+    /// Gets or sets what a movie's visuals, themes and tradition scores must average for it to count with too few votes.
     /// </summary>
-    public int MinScore { get; set; }
+    public int MinAverage { get; set; }
 
     /// <summary>
     /// Gets or sets how many days before a holiday its season starts.

@@ -14,8 +14,20 @@ public class HolidayRulesTests
     private static readonly PluginConfiguration Defaults = new();
     private static readonly HolidayInfo Christmas = new() { Value = "christmas", Slug = "christmas", Label = "Christmas" };
 
-    private static HolidayMovie Movie(int agree = 0, int disagree = 0, int? score = null, string? source = null) =>
-        new() { TmdbId = 1, Agree = agree, Disagree = disagree, Score = score, ScoreSource = source };
+    private static HolidayMovie Movie(int agree = 0, int disagree = 0, int? visuals = null, int? themes = null, int? tradition = null) =>
+        new()
+        {
+            TmdbId = 1,
+            Agree = agree,
+            Disagree = disagree,
+            Axes = new Dictionary<string, HolidayAxis>
+            {
+                ["visuals"] = new() { Score = visuals },
+                ["themes"] = new() { Score = themes },
+                ["tradition"] = new() { Score = tradition },
+                ["vibe"] = new() { Score = 95 }, // never counts
+            },
+        };
 
     [Theory]
     [InlineData(3, 2, true)] // 60% of 5 votes
@@ -23,22 +35,29 @@ public class HolidayRulesTests
     [InlineData(59, 41, false)] // just under 60%
     public void EnoughVotesDecide(int agree, int disagree, bool expected)
     {
-        // A high score doesn't rescue a movie voters rejected, and a low one doesn't sink one they accepted
-        Assert.Equal(expected, HolidayRules.Qualifies(Movie(agree, disagree, score: expected ? 10 : 95, source: "votes"), Defaults));
+        // High scores don't rescue a movie voters rejected, and low ones don't sink one they accepted
+        var score = expected ? 10 : 95;
+        Assert.Equal(expected, HolidayRules.Qualifies(Movie(agree, disagree, score, score, score), Defaults));
     }
 
     [Theory]
-    [InlineData(70, "votes", true)]
-    [InlineData(70, "mixed", true)]
-    [InlineData(69, "votes", false)]
-    [InlineData(95, "guess", false)] // an AI estimate alone never counts
-    [InlineData(95, null, false)] // a source left out is treated as an estimate
-    [InlineData(95, "ai", false)] // so is one the plugin doesn't know yet
-    [InlineData(95, "Votes", false)]
-    [InlineData(null, null, false)]
-    public void WithFewVotesTheScoreDecides(int? score, string? source, bool expected)
+    [InlineData(84, 74, 48, true)] // The Apartment for New Year's
+    [InlineData(96, 38, 17, true)] // Love Hard for Christmas: hardly any customs
+    [InlineData(50, 50, 50, true)]
+    [InlineData(50, 50, 49, false)] // not rounded up
+    [InlineData(77, 25, 44, false)] // Forrest Gump for New Year's: one scene
+    [InlineData(100, 100, null, false)] // a missing score never counts
+    [InlineData(null, null, null, false)]
+    public void WithFewVotesTheScoresDecide(int? visuals, int? themes, int? tradition, bool expected)
     {
-        Assert.Equal(expected, HolidayRules.Qualifies(Movie(agree: 2, disagree: 0, score: score, source: source), Defaults));
+        Assert.Equal(expected, HolidayRules.Qualifies(Movie(agree: 2, disagree: 0, visuals, themes, tradition), Defaults));
+        Assert.Equal(expected, HolidayRules.Qualifies(Movie(agree: 0, disagree: 4, visuals, themes, tradition), Defaults));
+    }
+
+    [Fact]
+    public void WithoutScoresAFewVotesDontCount()
+    {
+        Assert.False(HolidayRules.Qualifies(new HolidayMovie { TmdbId = 1, Agree = 4 }, new PluginConfiguration { MinAverage = 0 }));
     }
 
     [Theory]
