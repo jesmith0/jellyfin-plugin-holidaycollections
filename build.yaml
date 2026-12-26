@@ -1,12 +1,12 @@
 ---
 name: "Holiday Collections"
 guid: "1ecb2223-5432-454c-8640-c2c9ef148281"
-version: "0.1.5.0"
+version: "0.1.6.0"
 targetAbi: "10.11.0.0"
 framework: "net9.0"
 overview: "Holiday movie scores and seasonal collections from Is It a Holiday Movie?"
 description: >
-  Tags movies that voters on isitaholidaymovie.com agree are holiday movies,
+  Tags movies that count as holiday movies on isitaholidaymovie.com,
   such as "iiahm: christmas movie"; adds specialty tags such as "iiahm: technically christmas"
   for Die Hard and "iiahm: halloween vibes" for Ghostbusters; and keeps a
   "Seasonal" collection that follows the calendar: Halloween in October,
@@ -20,6 +20,8 @@ imageUrl: "https://raw.githubusercontent.com/jesmith0/jellyfin-plugin-holidaycol
 artifacts:
 - "Jellyfin.Plugin.HolidayCollections.dll"
 changelog: >
-  Tags are now lowercase and start with "iiahm:", such as "iiahm: christmas
-  movie", so they can't be mixed up with your own. You can change or remove the
-  prefix in the settings. The first sync after updating replaces the old tags.
+  More movies get the main holiday tag, such as "iiahm: new year's movie", and
+  join the Seasonal collection. A movie with fewer than 5 votes now counts when
+  its visuals, themes and tradition scores average 50 or more, even if they're
+  still AI estimates. You can change the 50 in the settings; it replaces
+  "Holiday score needed", so set it again if you had changed that.

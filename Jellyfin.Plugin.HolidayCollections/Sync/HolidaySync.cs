@@ -400,7 +400,7 @@ public sealed class HolidaySync : IDisposable
             if (existing is not null)
             {
                 _libraryManager.DeleteItem(existing, new DeleteOptions { DeleteFileLocation = true }, notifyParentItem: true);
-                _logger.LogInformation("Holiday Collections removed its Seasonal collection: nothing is in season");
+                _logger.LogInformation("Holiday Collections removed its Seasonal collection: no movies count for a holiday in season");
             }
 
             ledger.CollectionId = null;

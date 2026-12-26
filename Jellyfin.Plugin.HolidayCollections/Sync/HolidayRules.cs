@@ -21,13 +21,13 @@ public static class HolidayRules
     private const int VibesMaxVisuals = 50;
     private const int VibesMaxThemes = 50;
 
-    // Score sources that include people's answers. Anything else, including a source the plugin doesn't know yet, is
-    // treated as an AI estimate.
-    private static readonly string[] _answeredSources = ["votes", "mixed"];
+    // The axes that decide whether a movie counts when it has few votes: the holiday on screen, in the story and in its
+    // customs. Vibe is left out, since a movie can feel like a holiday it has nothing to do with.
+    private static readonly string[] _countingAxes = ["visuals", "themes", "tradition"];
 
     /// <summary>
-    /// Whether a movie counts as a movie for the holiday. Enough verdict votes decide it either way. Otherwise a high
-    /// score counts, but only when people answered its questions: an AI guess alone never does.
+    /// Whether a movie counts as a movie for the holiday. Enough verdict votes decide it either way. Otherwise it counts
+    /// when its visuals, themes and tradition average high enough, whether people or the site's AI estimated them.
     /// </summary>
     /// <param name="movie">The movie's entry in the holiday's list.</param>
     /// <param name="config">The plugin's settings.</param>
@@ -40,9 +40,9 @@ public static class HolidayRules
             return movie.Agree * 100 >= config.MinAgreePercent * votes;
         }
 
-        return movie.Score is int score
-            && score >= config.MinScore
-            && _answeredSources.Contains(movie.ScoreSource, StringComparer.Ordinal);
+        // A movie missing one of the scores never counts. An average with decimals, so nothing is rounded up to the limit.
+        var scores = _countingAxes.Select(axis => AxisScore(movie, axis)).ToList();
+        return !scores.Contains(null) && scores.Average() >= config.MinAverage;
     }
 
     /// <summary>
